@@ -18,11 +18,12 @@ import java.util.zip.ZipEntry;
 import java.util.zip.ZipInputStream;
 import java.util.zip.ZipOutputStream;
 
-/** 兼容旧五列与新六列明细，导出独立工作簿；不改动用户原文件。 */
+/** 导出五列事项明细，兼容五列与六列导入；不改动用户原文件。 */
 public final class ExcelTransfer {
     public static final int MAX_FILE_BYTES = 20 * 1024 * 1024;
-    private static final String[] HEADERS = {"日期", "店铺/品牌", "商品名称", "类别", "金额", "备注"};
-    private static final String[] LEGACY_HEADERS = {"日期", "事项", "类别", "金额", "备注"};
+    private static final String[] HEADERS = {"日期", "事项", "类别", "金额", "备注"};
+    private static final String[] SPLIT_HEADERS = {"日期", "店铺/品牌", "商品名称", "类别", "金额", "备注"};
+    private static final int EXPORT_AMOUNT_COLUMN_INDEX = 3;
     private static final String MAIN_NS = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
 
     private ExcelTransfer() { }
@@ -131,9 +132,9 @@ public final class ExcelTransfer {
                 row.put(column, value);
             } else if (event == XmlPullParser.END_TAG && "row".equals(name)) {
                 if (!headerFound) {
-                    splitItems = matchesHeaders(row, HEADERS);
-                    if (!splitItems && !matchesHeaders(row, LEGACY_HEADERS)) {
-                        throw new IOException("表头应为：日期、店铺/品牌、商品名称、类别、金额、备注；也支持旧版事项列");
+                    splitItems = matchesHeaders(row, SPLIT_HEADERS);
+                    if (!splitItems && !matchesHeaders(row, HEADERS)) {
+                        throw new IOException("表头应为：日期、事项、类别、金额、备注；也支持店铺/品牌与商品名称分开的六列格式");
                     }
                     headerFound = true;
                 } else if (!isEmptyRow(row)) {
@@ -153,8 +154,7 @@ public final class ExcelTransfer {
                                 entry.setShop("");
                             }
                         } else {
-                            // 旧事项无法可靠拆分，整体保留为商品，不猜测。
-                            entry.setProduct(row.getOrDefault("B", ""));
+                            splitItem(entry, row.getOrDefault("B", ""));
                         }
                         entry.setCategory(row.getOrDefault(splitItems ? "D" : "C", ""));
                         BigDecimal importedAmount = new BigDecimal(row.getOrDefault(splitItems ? "E" : "D", ""));
@@ -168,7 +168,9 @@ public final class ExcelTransfer {
                         if (!entry.validationError().isEmpty()) {
                             throw new IllegalArgumentException(entry.validationError());
                         }
-                        String key = entry.getDate() + "\u0000" + entry.item() + "\u0000" + entry.getCategory()
+                        // 五列以原事项生成标识，保持与旧版本重复导入时的标识一致。
+                        String itemKey = splitItems ? entry.item() : row.getOrDefault("B", "").trim();
+                        String key = entry.getDate() + "\u0000" + itemKey + "\u0000" + entry.getCategory()
                                 + "\u0000" + entry.getAmount() + "\u0000" + entry.getNote() + "\u0000" + rowNumber;
                         entry.setId(UUID.nameUUIDFromBytes(key.getBytes(StandardCharsets.UTF_8)).toString());
                         entry.setStatus(LedgerEntry.CONFIRMED);
@@ -184,8 +186,8 @@ public final class ExcelTransfer {
 
     public static byte[] write(List<LedgerEntry> entries) throws IOException {
         for (LedgerEntry entry : entries) {
-            if (LedgerEntry.CONFIRMED.equals(entry.getStatus()) && entry.getExportProduct().isEmpty()) {
-                throw new IOException("有已确认账单缺少商品名称，请补充后再导出（日期：" + entry.getDate() + "）");
+            if (LedgerEntry.CONFIRMED.equals(entry.getStatus()) && entry.item().isEmpty()) {
+                throw new IOException("有已确认账单缺少事项，请补充店铺/品牌或商品名称后再导出（日期：" + entry.getDate() + "）");
             }
         }
         ByteArrayOutputStream bytes = new ByteArrayOutputStream();
@@ -214,18 +216,18 @@ public final class ExcelTransfer {
                     + "<xf numFmtId=\"2\" fontId=\"0\" fillId=\"0\" borderId=\"0\" xfId=\"0\" applyNumberFormat=\"1\"/></cellXfs>"
                     + "<cellStyles count=\"1\"><cellStyle name=\"Normal\" xfId=\"0\" builtinId=\"0\"/></cellStyles></styleSheet>");
             StringBuilder sheet = new StringBuilder("<worksheet xmlns=\"" + MAIN_NS + "\"><cols>"
-                    + "<col min=\"1\" max=\"1\" width=\"14\" customWidth=\"1\"/><col min=\"2\" max=\"2\" width=\"26\" customWidth=\"1\"/>"
-                    + "<col min=\"3\" max=\"3\" width=\"42\" customWidth=\"1\"/><col min=\"4\" max=\"5\" width=\"14\" customWidth=\"1\"/>"
-                    + "<col min=\"6\" max=\"6\" width=\"48\" customWidth=\"1\"/></cols><sheetData>");
+                    + "<col min=\"1\" max=\"1\" width=\"14\" customWidth=\"1\"/><col min=\"2\" max=\"2\" width=\"58\" customWidth=\"1\"/>"
+                    + "<col min=\"3\" max=\"4\" width=\"14\" customWidth=\"1\"/>"
+                    + "<col min=\"5\" max=\"5\" width=\"48\" customWidth=\"1\"/></cols><sheetData>");
             appendRow(sheet, 1, HEADERS, false);
             int row = 2;
             for (LedgerEntry entry : entries) {
                 if (LedgerEntry.CONFIRMED.equals(entry.getStatus())) {
-                    appendRow(sheet, row++, new String[]{entry.getDate(), entry.getExportShop(), entry.getExportProduct(),
+                    appendRow(sheet, row++, new String[]{entry.getDate(), entry.getExportItem(),
                             entry.getCategory(), entry.getAmount(), entry.getNote()}, true);
                 }
             }
-            sheet.append("</sheetData><autoFilter ref=\"A1:F").append(row - 1).append("\"/></worksheet>");
+            sheet.append("</sheetData><autoFilter ref=\"A1:E").append(row - 1).append("\"/></worksheet>");
             put(zip, "xl/worksheets/sheet1.xml", sheet.toString());
         }
         return bytes.toByteArray();
@@ -238,6 +240,22 @@ public final class ExcelTransfer {
             }
         }
         return true;
+    }
+
+    /** 仅按首个半角或全角冒号拆分；保留商品内部后续冒号及换行。 */
+    private static void splitItem(LedgerEntry entry, String item) {
+        int halfWidth = item.indexOf(':');
+        int fullWidth = item.indexOf('：');
+        int separator = halfWidth;
+        if (separator < 0 || fullWidth >= 0 && fullWidth < separator) {
+            separator = fullWidth;
+        }
+        if (separator < 0) {
+            entry.setProduct(item.trim());
+            return;
+        }
+        entry.setShop(item.substring(0, separator).trim());
+        entry.setProduct(item.substring(separator + 1).trim());
     }
 
     private static boolean isEmptyRow(Map<String, String> row) {
@@ -256,7 +274,7 @@ public final class ExcelTransfer {
             if (numericAmount && index == 0) {
                 long serial = java.time.temporal.ChronoUnit.DAYS.between(LocalDate.of(1899, 12, 30), LocalDate.parse(values[index]));
                 xml.append(" s=\"1\"><v>").append(serial).append("</v></c>");
-            } else if (numericAmount && index == 4) {
+            } else if (numericAmount && index == EXPORT_AMOUNT_COLUMN_INDEX) {
                 xml.append(" s=\"2\"><v>").append(new BigDecimal(values[index]).toPlainString()).append("</v></c>");
             } else {
                 xml.append(" t=\"inlineStr\"><is><t xml:space=\"preserve\">")

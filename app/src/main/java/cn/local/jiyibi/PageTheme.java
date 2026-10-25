@@ -44,7 +44,7 @@ enum PageTheme {
         switch (position) {
             case 0:
                 return OVERVIEW;
-            case 1:
+            case 2:
                 return DRAFTS;
             case 3:
                 return SETTINGS;

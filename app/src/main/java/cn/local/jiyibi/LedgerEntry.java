@@ -24,13 +24,11 @@ public final class LedgerEntry {
         return (shop.trim() + " " + product.trim()).trim();
     }
 
-    /** 导出时仅有一项内容则整体放入商品列，不改动原始账目。 */
-    public String getExportShop() {
-        return product.trim().isEmpty() ? "" : shop.trim();
-    }
-
-    public String getExportProduct() {
-        return product.trim().isEmpty() ? shop.trim() : product.trim();
+    /** 导出为事项；店铺非空时用半角冒号和一个空格连接，不改动原始账目。 */
+    public String getExportItem() {
+        String exportShop = shop.trim();
+        String exportProduct = product.trim();
+        return exportShop.isEmpty() ? exportProduct : exportShop + ": " + exportProduct;
     }
 
     /** 金额保存为十进制文本，计算时使用 BigDecimal，避免二进制浮点误差。 */

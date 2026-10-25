@@ -1,5 +1,13 @@
 # Verification
 
+## Five-column Excel items and colon splitting (2026-10-25, source only)
+
+- Export now uses 日期 / 事项 / 类别 / 金额 / 备注, with numeric date/amount cells and the five-column filter range. Nonempty shops use the literal separator `: `, including shop-only records; product-only records have no added separator. Drafts remain excluded.
+- Five-column imports split only at the first halfwidth or fullwidth colon, trim surrounding spaces and retain subsequent colons and internal newlines. Six-column imports keep their existing separate-field behavior.
+- Original five-column item text remains the import identifier input, preserving the previous identifier for the same source-file row after the splitting-rule change.
+- All 208 Excel host checks and 237 existing core checks passed (445 total). Covered actual OOXML read/write, shared strings, cached formula amounts, Unicode/XML escaping, invalid empty items, field round-trips, stable identifiers and no mutation of source records.
+- Application/test Java source compilation and Android Lint passed. The host Excel test executes the production importer with a StAX-backed XmlPullParser adapter; Android device file-picker/import/export execution has not been rerun. No APK generated or installed.
+
 ## Sort arrow appearance (2026-10-25, source only)
 
 - Date and price buttons now use the ⇋ glyph rotated clockwise by 90 degrees, clipped into independently colored halves. Ascending highlights the right/up half; descending highlights the left/down half; inactive halves are gray.
@@ -67,7 +75,7 @@ Start with the in-app image picker or image share flow to test OCR without enabl
 
 ## Home tab swipe navigation (source-only)
 
-- Added four persistent ViewPager pages in overview, drafts, all entries and settings order. Tab clicks and swipes share the selected state; page ends do not wrap.
+- Added four persistent ViewPager pages in overview, all entries, drafts and settings order. Tab clicks and swipes share the selected state; page ends do not wrap.
 - Each page retains its vertical scroll position during tab changes; all-entry filter controls retain their input. Overview and settings recognition switches stay synchronized.
 - The entry editor remains outside the pager.
 - Device checks pending: slow drag and snap-back; fast fling; first/last boundaries; vertical scrolling and card taps; horizontal tag scrolling; search selection and keyboard; draft editor isolation; filter retention and recognition switch synchronization.

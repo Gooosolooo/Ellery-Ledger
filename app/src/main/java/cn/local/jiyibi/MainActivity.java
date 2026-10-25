@@ -57,7 +57,7 @@ public final class MainActivity extends Activity {
     private static final int IMPORT_BACKUP = 12;
     private static final int EXPORT_EXCEL = 13;
     private static final int IMPORT_EXCEL = 14;
-    private static final String[] HOME_TAB_LABELS = {"总览", "待核对", "全部账目", "设置"};
+    private static final String[] HOME_TAB_LABELS = {"总览", "全部账目", "待核对", "设置"};
     private final ExecutorService fileExecutor = Executors.newSingleThreadExecutor();
     private LedgerDatabase database;
     private LinearLayout body;
@@ -319,7 +319,7 @@ public final class MainActivity extends Activity {
             showSettings();
             return;
         }
-        if (tabIndex == 2) {
+        if (tabIndex == 1) {
             text("全部账目", 20);
             body.addView(new LedgerBrowserView(this, entries, ledgerFilter, this::addEntryCard,
                     filter -> ledgerFilter = filter), BlueUi.below(this, 0));
@@ -328,12 +328,12 @@ public final class MainActivity extends Activity {
         if (tabIndex == 0) {
             showOverview(entries);
         } else {
-            text(tabIndex == 1 ? "待核对账目" : "全部账目", 20);
-            text(tabIndex == 1 ? "补充商品和评价，确认后入账" : "点开一笔账目，查看或编辑记录", 14);
+            text(tabIndex == 2 ? "待核对账目" : "全部账目", 20);
+            text(tabIndex == 2 ? "补充商品和评价，确认后入账" : "点开一笔账目，查看或编辑记录", 14);
         }
         int displayed = 0;
         for (LedgerEntry entry : entries) {
-            if (tabIndex == 1 && !LedgerEntry.DRAFT.equals(entry.getStatus())) {
+            if (tabIndex == 2 && !LedgerEntry.DRAFT.equals(entry.getStatus())) {
                 continue;
             }
             if (tabIndex == 0 && displayed >= 5) {
@@ -344,7 +344,7 @@ public final class MainActivity extends Activity {
         }
         if (displayed == 0) {
             LinearLayout empty = BlueUi.card(this);
-            BlueUi.appendText(empty, tabIndex == 1 ? "暂时没有待核对账目" : "从第一笔开始", 18, BlueUi.DEEP_BLUE, true, 0);
+            BlueUi.appendText(empty, tabIndex == 2 ? "暂时没有待核对账目" : "从第一笔开始", 18, BlueUi.DEEP_BLUE, true, 0);
             BlueUi.appendText(empty, "选一张支付截图，或手工记一笔。识别结果会先保存在待核对列表。", 14, BlueUi.SUB, false, 10);
             body.addView(empty, BlueUi.below(this, 12));
         }
@@ -941,7 +941,7 @@ public final class MainActivity extends Activity {
     }
 
     private void recognizeImage(Uri uri, String source) {
-        activeTab = 1;
+        activeTab = 2;
         String readAt = java.time.LocalDateTime.now().toString();
         message("正在本地识别，完成后会产生待核对通知");
         fileExecutor.execute(() -> {
