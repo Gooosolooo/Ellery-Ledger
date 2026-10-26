@@ -1,0 +1,67 @@
+{
+  "amount": "49",
+  "date": "2026-10-24",
+  "shop": "购物>",
+  "product": "",
+  "note": "",
+  "status": "draft",
+  "ocrLines": [
+    {
+      "text": "记录时间",
+      "left": 134,
+      "top": 486,
+      "right": 306,
+      "bottom": 526
+    },
+    {
+      "text": "來源",
+      "left": 136,
+      "top": 586,
+      "right": 220,
+      "bottom": 626
+    },
+    {
+      "text": "备注",
+      "left": 133,
+      "top": 684,
+      "right": 219,
+      "bottom": 725
+    },
+    {
+      "text": "购物>",
+      "left": 539,
+      "top": 100,
+      "right": 751,
+      "bottom": 146
+    },
+    {
+      "text": "-49.00",
+      "left": 476,
+      "top": 258,
+      "right": 800,
+      "bottom": 338
+    },
+    {
+      "text": "2026年10月24日20:10",
+      "left": 382,
+      "top": 486,
+      "right": 844,
+      "bottom": 526
+    },
+    {
+      "text": "徵信支付账单同步",
+      "left": 380,
+      "top": 585,
+      "right": 731,
+      "bottom": 626
+    },
+    {
+      "text": "Rigurgito家居用品",
+      "left": 382,
+      "top": 678,
+      "right": 746,
+      "bottom": 733
+    }
+  ],
+  "reconstructed": "购物>\n-49.00\n记录时间 2026年10月24日20:10\n來源 徵信支付账单同步\n备注 Rigurgito家居用品\n"
+}

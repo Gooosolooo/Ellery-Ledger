@@ -82,6 +82,7 @@ public final class CaptureService extends AccessibilityService {
             failCapture("识别服务已断开，请重新开启服务");
             return;
         }
+        long pageStarted = android.os.SystemClock.elapsedRealtime();
         AccessibilityNodeInfo root = getRootInActiveWindow();
         boolean missingRoot = root == null;
         if (root == null || "com.android.systemui".contentEquals(
@@ -124,9 +125,12 @@ public final class CaptureService extends AccessibilityService {
         } finally {
             root.recycle();
         }
+        CaptureDiagnostics.elapsed(this, "读取页面文字", pageStarted);
         CaptureDiagnostics.append(this, "读取到文字区域数=" + lines.size());
         String capturedAt = LocalDateTime.now().toString();
+        long extractionStarted = android.os.SystemClock.elapsedRealtime();
         LedgerEntry entry = ReceiptLayoutParser.parse(lines);
+        CaptureDiagnostics.elapsed(this, "页面字段提取", extractionStarted);
         if (CaptureSourcePolicy.hasReceiptAmount(entry)) {
             publishCurrentDraft(entry, packageName, windowId, capturedAt, "页面文字");
         } else {
@@ -249,6 +253,7 @@ public final class CaptureService extends AccessibilityService {
             return;
         }
         CaptureDiagnostics.append(this, "开始截图，窗口=" + windowId);
+        long screenshotStarted = android.os.SystemClock.elapsedRealtime();
         TakeScreenshotCallback callback = new TakeScreenshotCallback() {
             @Override
             public void onSuccess(ScreenshotResult screenshot) {
@@ -280,6 +285,7 @@ public final class CaptureService extends AccessibilityService {
                     failCapture("页面已切换，本次识别已取消");
                     return;
                 }
+                CaptureDiagnostics.elapsed(CaptureService.this, "获取截图及位图转换", screenshotStarted);
                 CaptureDiagnostics.append(CaptureService.this, "截图成功 " + softwareBitmap.getWidth() + "×" + softwareBitmap.getHeight() + "，开始本地 OCR");
                 LocalOcr.recognizeCurrentPage(CaptureService.this,
                         InputImage.fromBitmap(softwareBitmap, 0),

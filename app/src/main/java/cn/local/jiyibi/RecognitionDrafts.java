@@ -8,6 +8,9 @@ final class RecognitionDrafts {
 
     static LedgerEntry prepare(LedgerEntry entry, String source, String readAt, String warning) {
         String original = entry.getSourceText();
+        if (entry.getDate().isBlank()) {
+            entry.setDate(ReceiptDates.resolve(original, java.time.LocalDateTime.parse(readAt).toLocalDate()));
+        }
         StringBuilder details = new StringBuilder("识别来源：").append(source)
                 .append("\n读取时间：").append(readAt);
         if (!warning.isBlank()) {

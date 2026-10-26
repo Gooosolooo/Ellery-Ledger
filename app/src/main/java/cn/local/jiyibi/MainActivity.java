@@ -944,9 +944,12 @@ public final class MainActivity extends Activity {
         activeTab = 2;
         String readAt = java.time.LocalDateTime.now().toString();
         message("正在本地识别，完成后会产生待核对通知");
+        CaptureDiagnostics.begin(getApplicationContext());
+        long imageStarted = android.os.SystemClock.elapsedRealtime();
         fileExecutor.execute(() -> {
             try {
                 InputImage image = InputImage.fromFilePath(getApplicationContext(), uri);
+                CaptureDiagnostics.elapsed(getApplicationContext(), "读取图片", imageStarted);
                 runOnUiThread(() -> LocalOcr.recognize(this, image, source, () -> {
                     if (!isFinishing() && !isDestroyed() && editing == null) {
                         showHome();

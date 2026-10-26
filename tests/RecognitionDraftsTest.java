@@ -12,7 +12,7 @@ public final class RecognitionDraftsTest {
         LedgerEntry empty = ReceiptParser.parse("");
         RecognitionDrafts.prepare(empty, source, readAt, RecognitionDrafts.MISSING_AMOUNT_MESSAGE);
         equal(LedgerEntry.DRAFT, empty.getStatus());
-        equal("", empty.getDate());
+        equal("2026-10-23", empty.getDate());
         equal("", empty.getAmount());
         equal("", empty.getShop());
         equal("", empty.getProduct());
@@ -76,6 +76,15 @@ public final class RecognitionDraftsTest {
         afterConfirmation.setStatus(LedgerEntry.CONFIRMED);
         RecognitionDrafts.prepare(afterConfirmation, source, readAt, "本地识别失败");
         equal(LedgerEntry.DRAFT, afterConfirmation.getStatus());
+        equal("2027-10-24", ReceiptDates.resolve("10.24 实付款 3.73", java.time.LocalDate.of(2027, 1, 2)));
+        equal("2027-01-02", ReceiptDates.resolve("实付:6.9\n表带9/10/11\n11.11", java.time.LocalDate.of(2027, 1, 2)));
+        equal("2027-01-02", ReceiptDates.resolve("发货时间:2026-10-24", java.time.LocalDate.of(2027, 1, 2)));
+        equal("2025-12-31", ReceiptDates.resolve("支付时间:2025-12-31", java.time.LocalDate.of(2027, 1, 2)));
+        equal("2027-10-24", ReceiptDates.resolve("支付时间:10月24日", java.time.LocalDate.of(2027, 1, 2)));
+        equal("2027-01-02", ReceiptDates.resolve("10.32 实付款 3.73", java.time.LocalDate.of(2027, 1, 2)));
+        LedgerEntry shortPayment = ReceiptParser.parse("支付时间:10月24日\n下单时间:2025-10-23");
+        RecognitionDrafts.prepare(shortPayment, "local OCR", "2027-01-02T23:59:59", "");
+        equal("2027-10-24", shortPayment.getDate());
         System.out.println("PASS: " + checks + " recognition draft checks");
     }
 

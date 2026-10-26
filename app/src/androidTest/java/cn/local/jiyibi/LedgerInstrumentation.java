@@ -19,9 +19,11 @@ import java.util.concurrent.atomic.AtomicReference;
 /** 在 Android 上验证文件互通、确认状态和恢复幂等性，不读写真实用户账目。 */
 public final class LedgerInstrumentation extends Instrumentation {
     private String sampleImagePath;
+    private Bundle sampleArguments;
     @Override
     public void onCreate(Bundle arguments) {
         super.onCreate(arguments);
+        sampleArguments = new Bundle(arguments);
         sampleImagePath = arguments.getString("image_path");
         start();
     }
@@ -29,7 +31,7 @@ public final class LedgerInstrumentation extends Instrumentation {
     @Override
     public void onStart() {
         if (sampleImagePath != null) {
-            ReceiptImageInstrumentation.verify(this, sampleImagePath);
+            ReceiptImageInstrumentation.verify(this, sampleImagePath, sampleArguments);
             return;
         }
         Bundle result = new Bundle();

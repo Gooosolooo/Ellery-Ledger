@@ -55,10 +55,15 @@ public final class ReceiptLayoutParser {
                 if (header.getBottom() >= prominent.getTop() || prominent.getTop() - header.getBottom() > prominent.height() * 4) { continue; }
                 if (candidate.length() >= 2 && candidate.length() <= 50 && candidate.matches(".*[\\p{IsHan}A-Za-z].*")
                         && !ReceiptParser.isField(candidate)
-                        && !candidate.matches(".*(?:账单|详情|支付|付款|订单|交易|成功|退款|返回|余额|全部|扫一扫|支付宝|微信).*")) {
+                        && !candidate.matches(".*(?:账单|详情|支付|付款|订单|交易|成功|退款|返回|余额|全部|购物|扫一扫|支付宝|微信).*")) {
                     entry.setShop(candidate); break;
                 }
             }
+        }
+        ShoppingCardExtractor.fill(lines, entry);
+        if (entry.getShop().isBlank() && text.matches("(?s).*支付账单同步.*")) {
+            java.util.regex.Matcher remark = java.util.regex.Pattern.compile("(?m)^备注\\s+(.+)$").matcher(text);
+            if (remark.find()) { entry.setShop(remark.group(1).trim()); }
         }
         return entry;
     }

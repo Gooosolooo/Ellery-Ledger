@@ -21,7 +21,7 @@ import java.util.concurrent.atomic.AtomicReference;
 public final class ReceiptImageInstrumentation {
     private ReceiptImageInstrumentation() { }
 
-    public static void verify(Instrumentation instrumentation, String imagePath) {
+    public static void verify(Instrumentation instrumentation, String imagePath, Bundle arguments) {
         Bundle output = new Bundle();
         TextRecognizer recognizer = TextRecognition.getClient(new ChineseTextRecognizerOptions.Builder().build());
         try {
@@ -35,9 +35,12 @@ public final class ReceiptImageInstrumentation {
             }
             Text text = recognized.get();
             LedgerEntry entry = LocalOcr.extract(text);
+            String reconstructed = entry.getSourceText();
+            String readAt = arguments.getString("read_at", java.time.LocalDateTime.now().toString());
+            RecognitionDrafts.prepare(entry, "offline image test", readAt, "");
             JSONObject report = new JSONObject();
             report.put("amount", entry.getAmount()).put("date", entry.getDate()).put("shop", entry.getShop())
-                    .put("product", entry.getProduct()).put("note", entry.getNote()).put("status", entry.getStatus());
+                    .put("product", entry.getProduct()).put("category", entry.getCategory()).put("note", entry.getNote()).put("status", entry.getStatus());
             JSONArray lines = new JSONArray();
             for (Text.TextBlock block : text.getTextBlocks()) {
                 for (Text.Line line : block.getLines()) {
@@ -49,13 +52,18 @@ public final class ReceiptImageInstrumentation {
                     lines.put(row);
                 }
             }
-            report.put("ocrLines", lines).put("reconstructed", entry.getSourceText());
+            report.put("ocrLines", lines).put("reconstructed", reconstructed).put("readAt", readAt);
             Files.write(new File(instrumentation.getTargetContext().getFilesDir(), "sample-ocr-report.json").toPath(),
                     report.toString(2).getBytes(StandardCharsets.UTF_8));
-            if (!"192.5".equals(entry.getAmount()) || !"2026-10-22".equals(entry.getDate())
-                    || !entry.getShop().contains("中免") || !entry.getProduct().contains("乳液")
-                    || !entry.getNote().isEmpty() || !LedgerEntry.DRAFT.equals(entry.getStatus())) {
-                throw new AssertionError("原图提取未达到金额、日期、店铺、商品及空备注的预期，请检查报告");
+            for (String key : new String[]{"amount", "date", "shop", "product"}) {
+                String expected = arguments.getString("expected_" + key);
+                if (expected != null && !expected.equals(report.getString(key))) {
+                    throw new AssertionError(key + ": expected [" + expected + "] but got [" + report.getString(key) + "]");
+                }
+            }
+            if (!entry.getNote().isEmpty() || !entry.getCategory().isEmpty()
+                    || !LedgerEntry.DRAFT.equals(entry.getStatus())) {
+                throw new AssertionError("本地识别必须保持草稿状态、空类别及空备注");
             }
             output.putString("stream", "PASS: original image offline OCR with amount, date, merchant and product extraction; no ledger entries created\n");
             instrumentation.finish(-1, output);

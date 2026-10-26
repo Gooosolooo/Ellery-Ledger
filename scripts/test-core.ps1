@@ -8,6 +8,8 @@ $compilerExecutable = if ($env:JAVA_HOME) { Join-Path $env:JAVA_HOME 'bin/javac.
     (Join-Path $workspaceDirectory 'app/src/main/java/cn/local/jiyibi/LedgerEntry.java') `
     (Join-Path $workspaceDirectory 'app/src/main/java/cn/local/jiyibi/LedgerFilter.java') `
     (Join-Path $workspaceDirectory 'app/src/main/java/cn/local/jiyibi/RecognitionDrafts.java') `
+    (Join-Path $workspaceDirectory 'app/src/main/java/cn/local/jiyibi/ReceiptDates.java') `
+    (Join-Path $workspaceDirectory 'app/src/main/java/cn/local/jiyibi/ShoppingCardExtractor.java') `
     (Join-Path $workspaceDirectory 'app/src/main/java/cn/local/jiyibi/ReceiptParser.java') `
     (Join-Path $workspaceDirectory 'app/src/main/java/cn/local/jiyibi/ReceiptLine.java') `
     (Join-Path $workspaceDirectory 'app/src/main/java/cn/local/jiyibi/ReceiptLayoutParser.java') `
@@ -15,6 +17,7 @@ $compilerExecutable = if ($env:JAVA_HOME) { Join-Path $env:JAVA_HOME 'bin/javac.
     (Join-Path $workspaceDirectory 'app/src/main/java/cn/local/jiyibi/SourceSelectionSession.java') `
     (Join-Path $workspaceDirectory 'tests/SourceSelectionSessionTest.java') `
     (Join-Path $workspaceDirectory 'tests/ReceiptParserTest.java') `
+    (Join-Path $workspaceDirectory 'tests/ShoppingReceiptTest.java') `
     (Join-Path $workspaceDirectory 'tests/LedgerFilterTest.java') `
     (Join-Path $workspaceDirectory 'tests/LedgerSortTest.java') `
     (Join-Path $workspaceDirectory 'tests/RecognitionDraftsTest.java')
@@ -33,3 +36,6 @@ if ($LASTEXITCODE -ne 0) { throw 'Ledger sort tests failed' }
 
 & $javaExecutable -cp $testOutputDirectory cn.local.jiyibi.RecognitionDraftsTest
 if ($LASTEXITCODE -ne 0) { throw 'Recognition draft tests failed' }
+
+& $javaExecutable -cp $testOutputDirectory cn.local.jiyibi.ShoppingReceiptTest
+if ($LASTEXITCODE -ne 0) { throw 'Shopping receipt tests failed' }

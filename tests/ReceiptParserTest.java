@@ -54,9 +54,23 @@ public final class ReceiptParserTest {
         equal("", ReceiptParser.parse("退款成功\n一31.71").getAmount());
         equal("31.71", ReceiptParser.parse("支付成功\n一31.71").getAmount());
         verifyFreshPageResults();
+        verifyShoppingAmounts();
         System.out.println("PASS: " + checks + " business checks");
     }
 
+
+    private static void verifyShoppingAmounts() {
+        equal("3.73", ReceiptParser.parse("10.24 实付款 3.73").getAmount());
+        equal("6.9", ReceiptParser.parse("实付:¥6.9 (免运费)").getAmount());
+        equal("6.9", ReceiptParser.parse("实付:¥6.90（含运费）").getAmount());
+        equal("", ReceiptParser.parse("实付:¥6.999 (免运费)\n¥54.80").getAmount());
+        equal("", ReceiptParser.parse("10.24 实付款 3.73\n实付:¥6.9 (免运费)").getAmount());
+        equal("", ReceiptParser.parse("待付款\n10.24 实付款 3.73").getAmount());
+        equal("", ReceiptParser.parse("预计实付:6.9").getAmount());
+        equal("2026-10-23", ReceiptParser.parse("下单时间:2026-10-23 18:01:48\n拼单时间:2026-10-23 18:01:51\n发货时间:2026-10-24 10:08:39").getDate());
+        equal("2026-10-24", ReceiptParser.parse("下单时间:2026-10-23\n支付时间:2026-10-24\n记录时间:2026-10-25").getDate());
+        equal("", ReceiptParser.parse("发货时间:2026-10-24").getDate());
+    }
 
     private static void verifyFreshPageResults() {
         equal("false", String.valueOf(CaptureSourcePolicy.allows("cn.local.jiyibi", "cn.local.jiyibi")));
