@@ -45,6 +45,16 @@ public final class SourceSelectionSessionTest {
         selection.begin(1, emoji.length());
         selection.update(3);
         equal("🍵", selection.finish(emoji));
+        // 行尾边界不含换行；最后一行和跨行反选仍使用左闭右开的字符区间。
+        selection.begin(3, text.length());
+        selection.update(text.indexOf('\n'));
+        equal("甲店", selection.finish(text));
+        selection.begin(text.length(), text.length());
+        selection.update(3);
+        equal("甲店\n商品：牛奶", selection.finish(text));
+        selection.begin(0, "甲🍵\n乙".length());
+        selection.update("甲🍵".length());
+        equal("甲🍵", selection.finish("甲🍵\n乙"));
         System.out.println("PASS: " + checks + " source selection checks");
     }
 

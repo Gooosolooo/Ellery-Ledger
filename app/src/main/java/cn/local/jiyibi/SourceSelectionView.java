@@ -5,6 +5,7 @@ import android.content.Context;
 import android.graphics.Canvas;
 import android.graphics.Paint;
 import android.graphics.Path;
+import android.text.Layout;
 import android.view.HapticFeedbackConstants;
 import android.view.MotionEvent;
 import android.view.ViewConfiguration;
@@ -31,6 +32,7 @@ final class SourceSelectionView extends TextView {
     private boolean touching;
     private boolean selecting;
     private boolean canSelect;
+    private boolean selectionDragged;
 
     SourceSelectionView(Context context, String text, Listener listener) {
         super(context);
@@ -57,6 +59,7 @@ final class SourceSelectionView extends TextView {
                 touching = true;
                 selecting = false;
                 canSelect = true;
+                selectionDragged = false;
                 postDelayed(longPress, ViewConfiguration.getLongPressTimeout());
                 invalidate();
                 return true;
@@ -74,7 +77,8 @@ final class SourceSelectionView extends TextView {
                         canSelect = false;
                     }
                 }
-                if (selecting) {
+                if (selecting && (selectionDragged || deltaX > touchSlop || deltaY > touchSlop)) {
+                    selectionDragged = true;
                     selection.update(safeOffset(event.getX(), event.getY()));
                     invalidate();
                 }
@@ -83,7 +87,13 @@ final class SourceSelectionView extends TextView {
                 removeCallbacks(longPress);
                 touching = false;
                 if (selecting) {
+                    // 长按后原地松手保留单字；拖选则以抬手位置为最终边界。
+                    if (selectionDragged || Math.abs(event.getX() - downX) > touchSlop
+                            || Math.abs(event.getY() - downY) > touchSlop) {
+                        selection.update(safeOffset(event.getX(), event.getY()));
+                    }
                     selecting = false;
+                    invalidate();
                     String selected = selection.finish(getText().toString());
                     getParent().requestDisallowInterceptTouchEvent(false);
                     if (!selected.isBlank()) {
@@ -105,8 +115,17 @@ final class SourceSelectionView extends TextView {
         if (!touching || !canSelect || getText().length() == 0) {
             return;
         }
-        if (anchorOffset == getText().length()) {
-            anchorOffset = Character.offsetByCodePoints(getText(), anchorOffset, -1);
+        Layout layout = getLayout();
+        if (layout == null) {
+            return;
+        }
+        int line = lineForPosition(downY);
+        int lineEnd = visibleLineEnd(layout, line);
+        if (lineEnd <= layout.getLineStart(line)) {
+            return;
+        }
+        if (anchorOffset >= lineEnd) {
+            anchorOffset = Character.offsetByCodePoints(getText(), lineEnd, -1);
         }
         startSelection();
         selection.update(Character.offsetByCodePoints(getText(), anchorOffset, 1));
@@ -122,13 +141,53 @@ final class SourceSelectionView extends TextView {
     }
 
     private int safeOffset(float x, float y) {
-        int offset = getOffsetForPosition(x, y);
-        if (offset > 0 && offset < getText().length()
+        Layout layout = getLayout();
+        if (layout == null || getText().length() == 0) {
+            return 0;
+        }
+        int line = lineForPosition(y);
+        int lineStart = layout.getLineStart(line);
+        int lineEnd = visibleLineEnd(layout, line);
+        if (lineEnd <= lineStart) {
+            return lineStart;
+        }
+        float horizontal = x - getTotalPaddingLeft() + getScrollX();
+        int offset = layout.getOffsetForHorizontal(line, horizontal);
+        int lastCharacter = Character.offsetByCodePoints(getText(), lineEnd, -1);
+        boolean rightToLeft = layout.getParagraphDirection(line) == Layout.DIR_RIGHT_TO_LEFT;
+        float edge = rightToLeft ? layout.getLineLeft(line) : layout.getLineRight(line);
+        // 系统光标 API 会限制非末行的最大位置，自动折行时可能停在最后一个字前。
+        // 跨过末字中点时显式使用行尾（不含换行），使 substring 的结束边界包含末字。
+        if (layout.isRtlCharAt(lastCharacter) == rightToLeft) {
+            float lastCharacterStart = layout.getPrimaryHorizontal(lastCharacter);
+            float midpoint = (lastCharacterStart + edge) / 2f;
+            if (rightToLeft ? horizontal <= midpoint : horizontal >= midpoint) {
+                offset = lineEnd;
+            }
+        }
+        offset = Math.max(lineStart, Math.min(offset, lineEnd));
+        if (offset > lineStart && offset < getText().length()
                 && Character.isLowSurrogate(getText().charAt(offset))
                 && Character.isHighSurrogate(getText().charAt(offset - 1))) {
             return offset - 1;
         }
         return offset;
+    }
+
+    private int lineForPosition(float y) {
+        Layout layout = getLayout();
+        int vertical = Math.max(0, Math.min((int) (y - getTotalPaddingTop() + getScrollY()),
+                layout.getHeight() - 1));
+        return layout.getLineForVertical(vertical);
+    }
+
+    private int visibleLineEnd(Layout layout, int line) {
+        int end = layout.getLineVisibleEnd(line);
+        int start = layout.getLineStart(line);
+        while (end > start && (getText().charAt(end - 1) == '\n' || getText().charAt(end - 1) == '\r')) {
+            end--;
+        }
+        return end;
     }
 
     String selectedText() {
@@ -140,6 +199,7 @@ final class SourceSelectionView extends TextView {
         touching = false;
         selecting = false;
         canSelect = false;
+        selectionDragged = false;
         selection.cancel();
         if (getParent() != null) {
             getParent().requestDisallowInterceptTouchEvent(false);
