@@ -75,9 +75,21 @@ public final class LedgerInstrumentation extends Instrumentation {
                 database.save(draft);
                 database.save(draft);
                 equal(LedgerEntry.CONFIRMED, database.find(draft.getId()).getStatus());
+                draft.setAmount("25.80");
+                draft.setNote("本机修改后的评价");
+                database.save(draft);
                 if (database.merge(restored) != 0) {
                     throw new AssertionError("重复恢复不应新增");
                 }
+                equal("25.80", database.find(draft.getId()).getAmount());
+                equal("本机修改后的评价", database.find(draft.getId()).getNote());
+                LedgerEntry newDraft = new LedgerEntry();
+                List<LedgerEntry> mixedBackup = BackupCodec.decode(BackupCodec.encode(List.of(draft, newDraft)));
+                if (database.merge(mixedBackup) != 1 || database.merge(mixedBackup) != 0) {
+                    throw new AssertionError("混合备份应仅新增缺失记录，再次恢复全部跳过");
+                }
+                equal(LedgerEntry.DRAFT, database.find(newDraft.getId()).getStatus());
+                database.delete(newDraft.getId());
                 database.delete(draft.getId());
             }
             getTargetContext().deleteDatabase("instrumentation-ledger.db");

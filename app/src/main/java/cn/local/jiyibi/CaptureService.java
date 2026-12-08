@@ -3,6 +3,9 @@ package cn.local.jiyibi;
 import android.accessibilityservice.AccessibilityService;
 import android.accessibilityservice.AccessibilityServiceInfo;
 import android.content.Intent;
+import android.content.ComponentName;
+import android.content.Context;
+import android.provider.Settings;
 import android.graphics.Bitmap;
 import android.graphics.Rect;
 import android.hardware.HardwareBuffer;
@@ -46,6 +49,22 @@ public final class CaptureService extends AccessibilityService {
 
     public static boolean isAvailable() {
         return activeService != null;
+    }
+
+    /** 授权设置与运行连接分别判断，进程被系统终止不会自动撤销授权。 */
+    public static boolean isEnabled(Context context) {
+        String enabledServices = Settings.Secure.getString(context.getContentResolver(),
+                Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES);
+        if (enabledServices == null) {
+            return false;
+        }
+        ComponentName expected = new ComponentName(context, CaptureService.class);
+        for (String service : enabledServices.split(":")) {
+            if (expected.equals(ComponentName.unflattenFromString(service))) {
+                return true;
+            }
+        }
+        return false;
     }
 
     public static boolean requestCaptureFromTile() {

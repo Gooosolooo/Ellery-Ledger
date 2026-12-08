@@ -1,5 +1,20 @@
 # Verification
 
+## Quick Settings service connection (2026-11-02, source only)
+
+- Separate the enabled accessibility setting from the live service connection in the tile and setup guide. A disconnected authorized service is no longer reported as permission disabled.
+- A manual tile request immediately reports a disconnected service, without waiting or scheduling a deferred capture. The dialog offers accessibility settings and the app, with battery restriction recovery instructions and local diagnostic output.
+- Application and Android test sources compile; Android Lint passes. No APK generated or installed.
+- Device verification pending after the user builds: disabled permission, immediate authorized-but-disconnected guidance, settings/app recovery links, and normal draft-only capture. Long-idle reliability with Samsung battery restrictions removed remains to be observed.
+
+## Manual directory backup (2026-10-27, source only)
+
+- Settings now retains a user-authorized document-tree directory, supports one-tap complete JSON backup and displays the latest successful backup time. First use can choose a directory and immediately back up; cancelling does not write a backup.
+- Each write creates a timestamped English filename with a UUID suffix. Existing files are preserved. Write/close failures attempt to remove the partial file and do not change the success timestamp; directory/permission errors offer directory selection again.
+- Existing stable-ID restore behavior remains unchanged. Added Android regression assertions for preserving locally edited amounts/notes and for importing a mix of existing and new draft IDs twice without duplicates or automatic confirmation.
+- Application and Android test sources compile. Android Lint passes with 0 errors and 9 warnings. All 506 host checks pass (298 core and 208 Excel). The added Android assertions were compiled, not executed on a device.
+- Device checks pending: choose/cancel/change directory, first-use backup, reopening the app and reusing persisted permission, repeated backups producing separate files, file content restoration, revoked permission, insufficient space, and failure cleanup. No APK was generated or installed.
+
 ## Five-column Excel items and colon splitting (2026-10-25, source only)
 
 - Export now uses 日期 / 事项 / 类别 / 金额 / 备注, with numeric date/amount cells and the five-column filter range. Nonempty shops use the literal separator `: `, including shop-only records; product-only records have no added separator. Drafts remain excluded.

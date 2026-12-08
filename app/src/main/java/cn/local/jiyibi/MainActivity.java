@@ -57,9 +57,16 @@ public final class MainActivity extends Activity {
     private static final int IMPORT_BACKUP = 12;
     private static final int EXPORT_EXCEL = 13;
     private static final int IMPORT_EXCEL = 14;
+    private static final int PICK_BACKUP_DIRECTORY = 15;
+    private static final int PICK_DIRECTORY_AND_BACKUP = 16;
     private static final String[] HOME_TAB_LABELS = {"总览", "全部账目", "待核对", "设置"};
     private final ExecutorService fileExecutor = Executors.newSingleThreadExecutor();
     private LedgerDatabase database;
+    private BackupStorage backupStorage;
+    private TextView backupDirectoryLabel;
+    private TextView backupSuccessLabel;
+    private Button backupButton;
+    private boolean backupRunning;
     private LinearLayout body;
     private LinearLayout pageRoot;
     private LinearLayout homeToolbar;
@@ -88,6 +95,7 @@ public final class MainActivity extends Activity {
     protected void onCreate(Bundle state) {
         super.onCreate(state);
         database = new LedgerDatabase(this);
+        backupStorage = new BackupStorage(this);
         activeTab = state == null ? 0 : state.getInt("active_tab", 0);
         if (state != null) {
             ledgerFilter = new LedgerFilter(state.getString("ledger_filter_date", ""),
@@ -284,6 +292,9 @@ public final class MainActivity extends Activity {
                     return;
                 }
                 activeTab = position;
+                if (position == HOME_TAB_LABELS.length - 1) {
+                    updateBackupStatus();
+                }
                 pageScroll = pages.get(position);
                 body = (LinearLayout) pageScroll.getChildAt(0);
                 updateHomeTabs();
@@ -466,6 +477,15 @@ public final class MainActivity extends Activity {
         button("添加“识别当前账单”到快捷面板", this::requestQuickSettingsTile);
         text("备份与导入", 20);
         text("Excel 用于查看，完整备份可恢复草稿、商品和评价。", 14);
+        backupDirectoryLabel = BlueUi.text(this, "", 14, BlueUi.SUB, false);
+        body.addView(backupDirectoryLabel, BlueUi.below(this, 12));
+        button("设置备份目录", () -> chooseBackupDirectory(PICK_BACKUP_DIRECTORY));
+        backupButton = BlueUi.button(this, "立即备份", false, this::backupNow);
+        body.addView(backupButton, BlueUi.below(this, 12));
+        backupSuccessLabel = BlueUi.text(this, "", 14, BlueUi.SUB, false);
+        body.addView(backupSuccessLabel, BlueUi.below(this, 12));
+        updateBackupStatus();
+        text("每次备份新建文件，保留历史版本；恢复时按账目 ID 跳过已有记录。", 14);
         button("导出完整备份", () -> create("application/json", "ellery-ledger-backup-" + LocalDate.now() + ".json", EXPORT_BACKUP));
         button("恢复完整备份", () -> pick("application/json", IMPORT_BACKUP));
         button("导入 Excel 明细", () -> pick("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", IMPORT_EXCEL));
@@ -503,6 +523,62 @@ public final class MainActivity extends Activity {
         dialog.show();
     }
 
+    private void updateBackupStatus() {
+        backupDirectoryLabel.setText("备份目录：" + backupStorage.getDirectoryLabel());
+        backupSuccessLabel.setText("最近成功备份：" + backupStorage.getLastSuccess());
+        backupButton.setText(backupRunning ? "正在备份…" : "立即备份");
+        backupButton.setEnabled(!backupRunning);
+    }
+
+    private void chooseBackupDirectory(int request) {
+        Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE)
+                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+                        | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION | Intent.FLAG_GRANT_PREFIX_URI_PERMISSION);
+        try {
+            startActivityForResult(intent, request);
+        } catch (ActivityNotFoundException exception) {
+            message("设备没有可用的目录选择器，可使用“导出完整备份”选择文件保存位置");
+        }
+    }
+
+    private void backupNow() {
+        if (backupRunning) {
+            return;
+        }
+        Uri directory = backupStorage.getDirectory();
+        if (directory == null) {
+            chooseBackupDirectory(PICK_DIRECTORY_AND_BACKUP);
+            return;
+        }
+        List<LedgerEntry> snapshot = database.list();
+        backupRunning = true;
+        updateBackupStatus();
+        fileExecutor.execute(() -> {
+            try {
+                String name = backupStorage.writeBackup(directory, BackupCodec.encode(snapshot));
+                runOnUiThread(() -> finishManualBackup("备份完成：" + name, false));
+            } catch (Exception exception) {
+                runOnUiThread(() -> finishManualBackup("请检查目录授权、存储空间或重新设置备份目录。\n"
+                        + exception.getMessage(), true));
+            }
+        });
+    }
+
+    private void finishManualBackup(String detail, boolean failed) {
+        backupRunning = false;
+        if (isFinishing() || isDestroyed()) {
+            return;
+        }
+        updateBackupStatus();
+        if (failed) {
+            new AlertDialog.Builder(this).setTitle("备份失败").setMessage(detail)
+                    .setPositiveButton("重新设置目录", (dialog, which) -> chooseBackupDirectory(PICK_BACKUP_DIRECTORY))
+                    .setNegativeButton("关闭", null).show();
+        } else {
+            message(detail);
+        }
+    }
+
     private void requestQuickSettingsTile() {
         if (Build.VERSION.SDK_INT < 33) {
             message("请在快捷面板的编辑页面添加“识别当前账单”");
@@ -524,7 +600,10 @@ public final class MainActivity extends Activity {
     }
 
     private void showCaptureSetup() {
-        String state = CaptureService.isAvailable() ? "页面识别服务：已启用。" : "页面识别服务：尚未启用，请先完成第 1 步。";
+        String state = CaptureService.isAvailable() ? "页面识别服务：已连接，可识别。"
+                : CaptureService.isEnabled(this)
+                        ? "页面识别服务：已授权，但连接已断开。请关闭再开启无障碍服务；建议将应用电池设置为“不受限制”，并从休眠或深度休眠应用列表移除。"
+                        : "页面识别服务：尚未启用，请先完成第 1 步。";
         new AlertDialog.Builder(this).setTitle("怎样识别当前账单")
                 .setMessage(state + "\n\n"
                         + "1. 打开系统辅助功能 → 已安装的应用程序 → Ellery Ledger：允许手动读取页面及截图，启用服务。更新此版本后，请关闭再开启一次服务。\n\n"
@@ -834,6 +913,18 @@ public final class MainActivity extends Activity {
             return;
         }
         Uri uri = intent.getData();
+        if (request == PICK_BACKUP_DIRECTORY || request == PICK_DIRECTORY_AND_BACKUP) {
+            try {
+                backupStorage.setDirectory(uri, intent.getFlags());
+                updateBackupStatus();
+                if (request == PICK_DIRECTORY_AND_BACKUP) {
+                    backupNow();
+                }
+            } catch (Exception exception) {
+                message("备份目录设置失败：" + exception.getMessage());
+            }
+            return;
+        }
         if (request == PICK_IMAGE) {
             recognizeImage(uri);
             return;
