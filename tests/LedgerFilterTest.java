@@ -78,6 +78,13 @@ public final class LedgerFilterTest {
         review.setStatus(LedgerEntry.CONFIRMED);
         equal(1, select(List.of(review), "2026-10", "餐饮", "新店").getEntries().size());
         amount("12.00", select(List.of(review), "", null, ""));
+        LedgerEntry unclassified = entry("2026-12-08", "原店铺", "原商品", "未分类", "19.90", "原评价", false);
+        LedgerFilter.Result fallback = select(List.of(unclassified, draft), "", "未分类", "");
+        equal(1, fallback.getEntries().size());
+        equal(unclassified, fallback.getEntries().get(0));
+        amount("19.90", fallback);
+        equal(0, select(List.of(unclassified), "", "已删除类别", "").getEntries().size());
+        equal(LedgerEntry.CONFIRMED, unclassified.getStatus());
         System.out.println("PASS: " + checks + " ledger filter checks");
     }
 

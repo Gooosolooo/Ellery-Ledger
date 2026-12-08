@@ -43,7 +43,6 @@ import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.YearMonth;
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.List;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -90,6 +89,8 @@ public final class MainActivity extends Activity {
     private final List<Button> homeTabButtons = new ArrayList<>();
     private ViewPager homePager;
     private LedgerFilter ledgerFilter = new LedgerFilter("", null, "");
+    private List<String> availableCategories = new ArrayList<>();
+    private int homeLoadGeneration;
 
     @Override
     protected void onCreate(Bundle state) {
@@ -234,7 +235,32 @@ public final class MainActivity extends Activity {
     private void showHome() {
         editing = null;
         resetPage("Ellery Ledger");
-        List<LedgerEntry> entries = database.list();
+        int generation = ++homeLoadGeneration;
+        text("正在读取账目…", 14);
+        fileExecutor.execute(() -> {
+            try (LedgerDatabase reader = new LedgerDatabase(getApplicationContext())) {
+                List<LedgerEntry> entries = reader.list();
+                List<String> categories = reader.listCategories();
+                runOnUiThread(() -> {
+                    if (!isFinishing() && !isDestroyed() && editing == null && generation == homeLoadGeneration) {
+                        availableCategories = categories;
+                        if (ledgerFilter.getCategory() != null && !categories.contains(ledgerFilter.getCategory())) {
+                            ledgerFilter = ledgerFilter.withCategory(null);
+                        }
+                        renderHome(entries);
+                    }
+                });
+            } catch (Exception exception) {
+                runOnUiThread(() -> {
+                    if (!isFinishing() && !isDestroyed() && generation == homeLoadGeneration) {
+                        message("账目读取失败：" + exception.getMessage());
+                    }
+                });
+            }
+        });
+    }
+
+    private void renderHome(List<LedgerEntry> entries) {
         List<ScrollView> pages = new ArrayList<>();
         pageRoot.removeView(pageScroll);
         for (int index = 0; index < HOME_TAB_LABELS.length; index++) {
@@ -332,7 +358,7 @@ public final class MainActivity extends Activity {
         }
         if (tabIndex == 1) {
             text("全部账目", 20);
-            body.addView(new LedgerBrowserView(this, entries, ledgerFilter, this::addEntryCard,
+            body.addView(new LedgerBrowserView(this, entries, availableCategories, ledgerFilter, this::addEntryCard,
                     filter -> ledgerFilter = filter), BlueUi.below(this, 0));
             return;
         }
@@ -465,6 +491,26 @@ public final class MainActivity extends Activity {
     }
 
     private void showSettings() {
+        text("类别", 20);
+        button("类别管理", () -> new CategoryManager(this, fileExecutor, (source, target) -> {
+            if (source != null && CategoryNames.same(source, ledgerFilter.getCategory())) {
+                ledgerFilter = ledgerFilter.withCategory(target);
+            }
+            List<String> refreshed = new ArrayList<>(availableCategories);
+            if (source != null) {
+                refreshed.removeIf(name -> CategoryNames.same(source, name));
+            }
+            if (!refreshed.contains(target)) {
+                refreshed.add(target);
+            }
+            availableCategories = refreshed;
+            if (editing == null) {
+                showHome();
+            } else {
+                String selected = categoryOptions.get(categoryField.getSelectedItemPosition());
+                fillCategoryField(source != null && CategoryNames.same(source, selected) ? target : selected);
+            }
+        }).show());
         text("识别与权限", 20);
         button("页面识别权限与使用教程", this::showCaptureSetup);
         button("最近一次识别诊断", () -> new AlertDialog.Builder(this)
@@ -550,12 +596,11 @@ public final class MainActivity extends Activity {
             chooseBackupDirectory(PICK_DIRECTORY_AND_BACKUP);
             return;
         }
-        List<LedgerEntry> snapshot = database.list();
         backupRunning = true;
         updateBackupStatus();
         fileExecutor.execute(() -> {
-            try {
-                String name = backupStorage.writeBackup(directory, BackupCodec.encode(snapshot));
+            try (LedgerDatabase reader = new LedgerDatabase(getApplicationContext())) {
+                String name = backupStorage.writeBackup(directory, BackupCodec.encode(reader.list(), reader.listCategories()));
                 runOnUiThread(() -> finishManualBackup("备份完成：" + name, false));
             } catch (Exception exception) {
                 runOnUiThread(() -> finishManualBackup("请检查目录授权、存储空间或重新设置备份目录。\n"
@@ -631,16 +676,26 @@ public final class MainActivity extends Activity {
         amountField = field("实付金额（人民币支出）", entry.getAmount(), false);
         amountField.setInputType(InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_FLAG_DECIMAL);
         text("类别", 16);
-        categoryOptions.clear();
-        categoryOptions.addAll(Arrays.asList(LedgerEntry.CATEGORIES));
-        if (!categoryOptions.contains(entry.getCategory())) {
-            categoryOptions.add(entry.getCategory());
-        }
-        List<String> display = new ArrayList<>(categoryOptions);
-        display.set(0, "请选择类别");
         categoryField = new Spinner(this);
-        categoryField.setAdapter(new ArrayAdapter<>(this, android.R.layout.simple_spinner_dropdown_item, display));
-        categoryField.setSelection(categoryOptions.indexOf(entry.getCategory()));
+        fillCategoryField(entry.getCategory());
+        fileExecutor.execute(() -> {
+            try (LedgerDatabase reader = new LedgerDatabase(getApplicationContext())) {
+                List<String> categories = reader.listCategories();
+                runOnUiThread(() -> {
+                    if (!isFinishing() && !isDestroyed() && editing == entry) {
+                        String selected = categoryOptions.get(categoryField.getSelectedItemPosition());
+                        availableCategories = categories;
+                        fillCategoryField(selected);
+                    }
+                });
+            } catch (Exception exception) {
+                runOnUiThread(() -> {
+                    if (!isFinishing() && !isDestroyed()) {
+                        message("类别读取失败，请返回重试");
+                    }
+                });
+            }
+        });
         categoryField.setMinimumHeight(dp(48));
         categoryField.setBackground(BlueUi.round(this, BlueUi.PALE_BLUE, 12));
         body.addView(categoryField, BlueUi.below(this, 6));
@@ -671,6 +726,19 @@ public final class MainActivity extends Activity {
                             editing = null;
                             showHome();
                         }).setNegativeButton("取消", null).show());
+    }
+
+    private void fillCategoryField(String selected) {
+        categoryOptions.clear();
+        categoryOptions.add("");
+        categoryOptions.addAll(availableCategories);
+        if (!selected.isEmpty() && !categoryOptions.contains(selected)) {
+            categoryOptions.add(selected);
+        }
+        List<String> display = new ArrayList<>(categoryOptions);
+        display.set(0, "请选择类别");
+        categoryField.setAdapter(new ArrayAdapter<>(this, android.R.layout.simple_spinner_dropdown_item, display));
+        categoryField.setSelection(categoryOptions.indexOf(selected));
     }
 
     private void showSourcePanel(String source) {
@@ -929,11 +997,15 @@ public final class MainActivity extends Activity {
             recognizeImage(uri);
             return;
         }
-        List<LedgerEntry> snapshot = database.list();
         fileExecutor.execute(() -> {
             try {
                 if (request == EXPORT_BACKUP || request == EXPORT_EXCEL) {
-                    byte[] bytes = request == EXPORT_BACKUP ? BackupCodec.encode(snapshot) : ExcelTransfer.write(snapshot);
+                    byte[] bytes;
+                    try (LedgerDatabase reader = new LedgerDatabase(getApplicationContext())) {
+                        List<LedgerEntry> snapshot = reader.list();
+                        bytes = request == EXPORT_BACKUP ? BackupCodec.encode(snapshot, reader.listCategories())
+                                : ExcelTransfer.write(snapshot);
+                    }
                     try (OutputStream output = getContentResolver().openOutputStream(uri, "wt")) {
                         if (output == null) {
                             throw new java.io.IOException("无法写入所选位置");
@@ -949,11 +1021,12 @@ public final class MainActivity extends Activity {
                     }
                     if (request == IMPORT_BACKUP) {
                         List<LedgerEntry> entries = BackupCodec.decode(bytes);
-                        runOnUiThread(() -> previewImport(entries, "完整备份；含已确认账目与待核对草稿。"));
+                        List<String> categories = BackupCodec.decodeCategories(bytes);
+                        runOnUiThread(() -> previewImport(entries, categories, "完整备份；合并账目和类别，不覆盖已有记录。"));
                     } else if (request == IMPORT_EXCEL) {
                         ExcelTransfer.ImportResult parsed = ExcelTransfer.read(bytes);
                         runOnUiThread(() -> previewImport(parsed.getEntries(),
-                                "支持新六列及旧五列明细；旧事项保留为商品名称。无效或缺失金额、日期等的行已跳过："
+                                "支持五列事项及六列明细；事项按首个半角或全角冒号拆分。无效或缺失金额、日期等的行已跳过："
                                         + (parsed.getSkippedRows().isEmpty() ? "无" : parsed.getSkippedRows().toString())));
                     }
                 }
@@ -966,6 +1039,10 @@ public final class MainActivity extends Activity {
     }
 
     private void previewImport(List<LedgerEntry> entries, String explanation) {
+        previewImport(entries, List.of(), explanation);
+    }
+
+    private void previewImport(List<LedgerEntry> entries, List<String> categories, String explanation) {
         StringBuilder preview = new StringBuilder(explanation).append("\n\n共 ").append(entries.size()).append(" 条候选记录。\n");
         for (int index = 0; index < Math.min(entries.size(), 5); index++) {
             LedgerEntry entry = entries.get(index);
@@ -974,9 +1051,25 @@ public final class MainActivity extends Activity {
         preview.append("\n相同记录标识将跳过，已有账目不会被覆盖。Excel 导入按内容和原行号识别重复；重新排序的文件需人工检查重复。");
         new AlertDialog.Builder(this).setTitle("核对导入内容").setMessage(preview.toString())
                 .setPositiveButton("确认导入", (dialog, which) -> {
-                    int inserted = database.merge(entries);
-                    showHome();
-                    message("新增 " + inserted + " 条，跳过已有标识 " + (entries.size() - inserted) + " 条");
+                    fileExecutor.execute(() -> {
+                        try (LedgerDatabase writer = new LedgerDatabase(getApplicationContext())) {
+                            int inserted = writer.merge(entries, categories);
+                            runOnUiThread(() -> {
+                                if (!isFinishing() && !isDestroyed()) {
+                                    if (editing == null) {
+                                        showHome();
+                                    }
+                                    message("新增 " + inserted + " 条，跳过已有标识 " + (entries.size() - inserted) + " 条");
+                                }
+                            });
+                        } catch (Exception exception) {
+                            runOnUiThread(() -> {
+                                if (!isFinishing() && !isDestroyed()) {
+                                    message("导入未完成：" + exception.getMessage());
+                                }
+                            });
+                        }
+                    });
                 }).setNegativeButton("取消", null).show();
     }
 
@@ -1114,7 +1207,7 @@ public final class MainActivity extends Activity {
     @Override
     protected void onDestroy() {
         fileExecutor.shutdown();
-        // 文件任务只负责读写文件；数据库连接仅在 Activity 主线程使用。
+        // 后台任务各自拥有独立数据库连接；这里关闭 Activity 自己的连接。
         database.close();
         super.onDestroy();
     }

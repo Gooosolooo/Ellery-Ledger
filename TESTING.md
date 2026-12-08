@@ -1,5 +1,35 @@
 # Verification
 
+## Inline category rename (2026-12-08, source only)
+
+- Category operation dialogs now show a 48dp theme-colored pencil button beside the title. Activation replaces the title with a single-line editor in the same header, focuses/selects it and requests the keyboard. The footer contains Save Changes beside Delete; unchanged, whitespace-only, invalid and duplicate edits disable saving.
+- A pure CategoryRenameState keeps draft input separate from the saved category identity. Saving gates repeated submissions; success updates the title in the same dialog and exits editing; failure preserves input. Consecutive renames can return to the previous name, including case-only changes under SQLite NOCASE. Delete always targets the saved name.
+- Added 55 focused rename-state checks. All 384 core checks pass; application and instrumentation sources compile, and Android Lint passes. No APK generated or installed.
+- Actual Android rendering/IME behavior has not been inspected. Device checks remain: pencil activation, title/editor alignment at large font scales, keyboard show/hide and resize, disabled button appearance, outside/back cancellation and in-dialog save/error recovery.
+
+## Category dialog appearance (2026-12-08, source only)
+
+- Category catalog and migration target controls reuse the existing ledger category palette and 10dp tag radius, with native Button semantics, press feedback, 48dp minimum touch height and a width-aware wrapping layout. Counts remain visible in the catalog. Migration selection has a checkmark, outline and accessibility state.
+- Category dialogs now share an explicitly bold theme-colored title, secondary body text and equal-width adjacent surface buttons. Destructive labels retain the app's warning color. Save/cancel and migration confirmation expose disabled states; long content scrolls above the action area. Buttons can wrap their labels instead of truncating text.
+- Application and instrumentation sources compile; Android Lint passes. Existing 329 core checks pass. No APK generated or installed. Actual Android rendering was not inspected; device checks remain for 320dp widths, long category names, enlarged fonts, keyboard resize, content scrolling, footer visibility and press/disabled/selected feedback.
+
+## Category management (2026-12-08, source only)
+
+- Added SQLite schema v2 with a durable category catalog. The v1 upgrade preserves ledger IDs, fields and draft/confirmed state, seeds default names once and includes categories already present in old records. Deleted defaults are not reseeded on reopen.
+- Settings now supports add, rename, delete-to-unclassified and migration to an explicitly selected existing category. Rename/migration updates all matching ledger rows within the category transaction; system fallback cannot be renamed/deleted. Dynamic selectors and the active filter refresh without resetting sort direction.
+- New database/category work runs on the Activity-owned executor, with a separate helper per task. Home refresh results have generation/lifecycle checks. The existing Java/View/SQLite architecture remains in place; no Room, networking or new lifecycle dependency was introduced for transient dialogs.
+- Backups include unused categories as optional version-1 metadata and merge them on restore; old backups remain compatible. Duplicate skipped ledger IDs do not implicitly resurrect their previous category. Name comparisons match SQLite's ASCII NOCASE semantics without collapsing distinct non-ASCII names.
+- Host checks: 329 core checks (including 26 category-name checks and 47 filter checks), 208 Excel checks and 23 category-backup checks passed. Seven native SQLite SQL-contract tests passed, including forced-write-failure transaction rollback and unchanged ledger fields.
+- The SQLite host tests read production DDL/selection constants but replay operations in Python; they do not execute Android SQLiteOpenHelper or the dialogs. Added CategoryDatabaseInstrumentation for actual v1-to-v2 migration, CRUD, persistence, stable-ID merge, legacy backup and protected fallback. Android instrumentation sources compile, but these new device tests have not run because no emulator/device is connected.
+- Application/test Java source compilation and Android Lint passed. No APK generated or installed. Device checks remain: upgrade with existing data, opening category management, cancel/save, duplicate names, both delete choices and selector/filter refresh.
+
+Category backup host test uses an existing JVM `org.json` jar supplied explicitly:
+
+```powershell
+.\scripts\test-category-backup.ps1 -JsonJar <path-to-org-json.jar>
+python .\tests\category_sql_test.py
+```
+
 ## Quick Settings service connection (2026-11-02, source only)
 
 - Separate the enabled accessibility setting from the live service connection in the tile and setup guide. A disconnected authorized service is no longer reported as permission disabled.

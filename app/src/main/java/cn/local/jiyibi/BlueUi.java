@@ -73,6 +73,37 @@ final class BlueUi {
 
     /** 按类别名称使用固定配色，未知类别使用中性灰。 */
     static TextView categoryTag(Context context, String category) {
+        CategoryPalette palette = categoryPalette(category);
+        String label = category == null || category.isEmpty() ? "类别待选择" : category;
+        return tag(context, label, palette.backgroundColor, palette.textColor);
+    }
+
+    /** 类别管理复用账目标签配色，保留原生按钮语义和至少 48dp 点击区域。 */
+    static Button categoryButton(Context context, String category, String label, Runnable action) {
+        Button button = button(context, label, false, action);
+        button.setTextSize(14);
+        button.setPadding(dp(context, 12), dp(context, 8), dp(context, 12), dp(context, 8));
+        button.setTag(FIXED_TAG_COLORS);
+        styleCategoryButton(button, category, false);
+        return button;
+    }
+
+    static void styleCategoryButton(Button button, String category, boolean selected) {
+        Context context = button.getContext();
+        CategoryPalette palette = categoryPalette(category);
+        GradientDrawable surface = round(context, palette.backgroundColor, 10);
+        if (selected) {
+            surface.setStroke(dp(context, 2), palette.textColor);
+        }
+        int ripple = (palette.textColor & 0x00FFFFFF) | 0x22000000;
+        button.setBackground(new RippleDrawable(ColorStateList.valueOf(ripple), surface,
+                round(context, 0xFFFFFFFF, 10)));
+        button.setTextColor(palette.textColor);
+        button.setSelected(selected);
+        button.setStateDescription(selected ? "已选择" : "未选择");
+    }
+
+    private static CategoryPalette categoryPalette(String category) {
         CategoryPalette palette;
         switch (category == null ? "" : category) {
             case "餐饮": palette = CategoryPalette.DINING; break;
@@ -86,8 +117,7 @@ final class BlueUi {
             case "大额": palette = CategoryPalette.LARGE_EXPENSE; break;
             default: palette = CategoryPalette.NEUTRAL; break;
         }
-        String label = category == null || category.isEmpty() ? "类别待选择" : category;
-        return tag(context, label, palette.backgroundColor, palette.textColor);
+        return palette;
     }
 
     /** 莫兰迪浅底与深色文字配对，避免依赖类别排序。 */

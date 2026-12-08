@@ -6,6 +6,8 @@ $javaExecutable = if ($env:JAVA_HOME) { Join-Path $env:JAVA_HOME 'bin/java.exe' 
 $compilerExecutable = if ($env:JAVA_HOME) { Join-Path $env:JAVA_HOME 'bin/javac.exe' } else { 'javac' }
 & $compilerExecutable -encoding UTF-8 -d $testOutputDirectory `
     (Join-Path $workspaceDirectory 'app/src/main/java/cn/local/jiyibi/LedgerEntry.java') `
+    (Join-Path $workspaceDirectory 'app/src/main/java/cn/local/jiyibi/CategoryNames.java') `
+    (Join-Path $workspaceDirectory 'app/src/main/java/cn/local/jiyibi/CategoryRenameState.java') `
     (Join-Path $workspaceDirectory 'app/src/main/java/cn/local/jiyibi/LedgerFilter.java') `
     (Join-Path $workspaceDirectory 'app/src/main/java/cn/local/jiyibi/RecognitionDrafts.java') `
     (Join-Path $workspaceDirectory 'app/src/main/java/cn/local/jiyibi/ReceiptDates.java') `
@@ -20,7 +22,9 @@ $compilerExecutable = if ($env:JAVA_HOME) { Join-Path $env:JAVA_HOME 'bin/javac.
     (Join-Path $workspaceDirectory 'tests/ShoppingReceiptTest.java') `
     (Join-Path $workspaceDirectory 'tests/LedgerFilterTest.java') `
     (Join-Path $workspaceDirectory 'tests/LedgerSortTest.java') `
-    (Join-Path $workspaceDirectory 'tests/RecognitionDraftsTest.java')
+    (Join-Path $workspaceDirectory 'tests/RecognitionDraftsTest.java') `
+    (Join-Path $workspaceDirectory 'tests/CategoryRulesTest.java') `
+    (Join-Path $workspaceDirectory 'tests/CategoryRenameStateTest.java')
 if ($LASTEXITCODE -ne 0) { throw '业务测试编译失败' }
 & $javaExecutable -cp $testOutputDirectory cn.local.jiyibi.ReceiptParserTest
 if ($LASTEXITCODE -ne 0) { throw '业务测试失败' }
@@ -39,3 +43,9 @@ if ($LASTEXITCODE -ne 0) { throw 'Recognition draft tests failed' }
 
 & $javaExecutable -cp $testOutputDirectory cn.local.jiyibi.ShoppingReceiptTest
 if ($LASTEXITCODE -ne 0) { throw 'Shopping receipt tests failed' }
+
+& $javaExecutable -cp $testOutputDirectory cn.local.jiyibi.CategoryRulesTest
+if ($LASTEXITCODE -ne 0) { throw 'Category rule tests failed' }
+
+& $javaExecutable -cp $testOutputDirectory cn.local.jiyibi.CategoryRenameStateTest
+if ($LASTEXITCODE -ne 0) { throw 'Inline category rename tests failed' }

@@ -12,7 +12,10 @@ import java.util.List;
 /** 应用私有目录中的本地数据库。 */
 public final class LedgerDatabase extends SQLiteOpenHelper {
     private static final String TABLE = "ledger_entry";
-    private static final int DATABASE_VERSION = 1;
+    private static final int DATABASE_VERSION = 2;
+    private static final String CATEGORY_TABLE = "ledger_category";
+    static final String CREATE_CATEGORY_TABLE = "CREATE TABLE ledger_category (name TEXT PRIMARY KEY COLLATE NOCASE NOT NULL)";
+    static final String MOVE_CATEGORY_SELECTION = "category = ? COLLATE NOCASE";
     private static final String CONFIRMED_SELECTION = "status = ?";
 
     public LedgerDatabase(Context context) {
@@ -34,28 +37,89 @@ public final class LedgerDatabase extends SQLiteOpenHelper {
                 + "shop TEXT NOT NULL, product TEXT NOT NULL, category TEXT NOT NULL, "
                 + "amount TEXT NOT NULL, note TEXT NOT NULL, source_text TEXT NOT NULL, "
                 + "status TEXT NOT NULL CHECK(status IN ('draft','confirmed')))");
+        createCategories(database);
     }
 
     @Override
     public void onUpgrade(SQLiteDatabase database, int oldVersion, int newVersion) {
-        throw new IllegalStateException("数据库迁移尚未定义，禁止自动删除账目");
+        if (oldVersion == 1 && newVersion == DATABASE_VERSION) {
+            createCategories(database);
+            return;
+        }
+        throw new IllegalStateException("不支持的数据库版本升级，账目未删除");
+    }
+
+    private static void createCategories(SQLiteDatabase database) {
+        database.execSQL(CREATE_CATEGORY_TABLE);
+        for (String name : CategoryNames.defaults()) {
+            ensureCategory(database, name);
+        }
+        List<String> previous = new ArrayList<>();
+        try (Cursor cursor = database.rawQuery("SELECT DISTINCT category FROM ledger_entry", null)) {
+            while (cursor.moveToNext()) {
+                previous.add(cursor.getString(0));
+            }
+        }
+        for (String original : previous) {
+            String canonical = ensureCategory(database, original);
+            if (!canonical.equals(original)) {
+                ContentValues changes = new ContentValues();
+                changes.put("category", canonical);
+                database.update(TABLE, changes, "category = ?", new String[]{original});
+            }
+        }
+    }
+
+    private static String ensureCategory(SQLiteDatabase database, String name) {
+        String normalized = CategoryNames.normalize(name);
+        if (normalized.isEmpty()) {
+            return "";
+        }
+        ContentValues values = new ContentValues();
+        values.put("name", normalized);
+        database.insertWithOnConflict(CATEGORY_TABLE, null, values, SQLiteDatabase.CONFLICT_IGNORE);
+        try (Cursor cursor = database.query(CATEGORY_TABLE, new String[]{"name"},
+                "name = ?", new String[]{normalized}, null, null, null)) {
+            if (!cursor.moveToFirst()) {
+                throw new android.database.SQLException("类别保存失败");
+            }
+            return cursor.getString(0);
+        }
     }
 
     public void save(LedgerEntry entry) {
-        long result = getWritableDatabase().insertWithOnConflict(TABLE, null, values(entry), SQLiteDatabase.CONFLICT_REPLACE);
-        if (result == -1) {
-            throw new android.database.SQLException("账目保存失败");
+        SQLiteDatabase database = getWritableDatabase();
+        database.beginTransaction();
+        try {
+            ContentValues values = values(entry);
+            values.put("category", ensureCategory(database, entry.getCategory()));
+            if (database.insertWithOnConflict(TABLE, null, values, SQLiteDatabase.CONFLICT_REPLACE) == -1) {
+                throw new android.database.SQLException("账目保存失败");
+            }
+            database.setTransactionSuccessful();
+        } finally {
+            database.endTransaction();
         }
     }
 
     /** 批量恢复采用事务并按稳定标识跳过已有记录，禁止覆盖用户后续编辑。 */
     public int merge(List<LedgerEntry> entries) {
+        return merge(entries, List.of());
+    }
+
+    public int merge(List<LedgerEntry> entries, List<String> categories) {
         SQLiteDatabase database = getWritableDatabase();
         int count = 0;
         database.beginTransaction();
         try {
+            for (String category : categories) {
+                ensureCategory(database, category);
+            }
             for (LedgerEntry entry : entries) {
                 if (database.insertWithOnConflict(TABLE, null, values(entry), SQLiteDatabase.CONFLICT_IGNORE) != -1) {
+                    ContentValues category = new ContentValues();
+                    category.put("category", ensureCategory(database, entry.getCategory()));
+                    database.update(TABLE, category, "id = ?", new String[]{entry.getId()});
                     count++;
                 }
             }
@@ -64,6 +128,94 @@ public final class LedgerDatabase extends SQLiteOpenHelper {
             database.endTransaction();
         }
         return count;
+    }
+
+    public List<String> listCategories() {
+        List<String> names = new ArrayList<>();
+        try (Cursor cursor = getReadableDatabase().query(CATEGORY_TABLE, new String[]{"name"},
+                null, null, null, null, "CASE WHEN name='未分类' THEN 1 ELSE 0 END, rowid")) {
+            while (cursor.moveToNext()) {
+                names.add(cursor.getString(0));
+            }
+        }
+        return names;
+    }
+
+    public long countCategory(String name) {
+        return android.database.DatabaseUtils.queryNumEntries(getReadableDatabase(), TABLE,
+                MOVE_CATEGORY_SELECTION, new String[]{name});
+    }
+
+    public void addCategory(String name) {
+        String normalized = CategoryNames.requireEditableName(name);
+        ContentValues values = new ContentValues();
+        values.put("name", normalized);
+        try {
+            getWritableDatabase().insertOrThrow(CATEGORY_TABLE, null, values);
+        } catch (android.database.sqlite.SQLiteConstraintException exception) {
+            throw new IllegalArgumentException("已存在同名类别", exception);
+        }
+    }
+
+    public int renameCategory(String original, String name) {
+        String source = CategoryNames.requireSourceName(original);
+        String target = CategoryNames.requireEditableName(name);
+        SQLiteDatabase database = getWritableDatabase();
+        database.beginTransaction();
+        try {
+            requireCategory(database, source);
+            if (!source.equals(target)) {
+                ContentValues category = new ContentValues();
+                category.put("name", target);
+                try {
+                    database.update(CATEGORY_TABLE, category, "name = ?", new String[]{source});
+                } catch (android.database.sqlite.SQLiteConstraintException exception) {
+                    throw new IllegalArgumentException("已存在同名类别，请使用迁移功能合并", exception);
+                }
+            }
+            int affected = moveEntries(database, source, target);
+            database.setTransactionSuccessful();
+            return affected;
+        } finally {
+            database.endTransaction();
+        }
+    }
+
+    /** 迁移与删除在同一事务内完成；直接删除时 target 为系统未分类。 */
+    public int deleteCategory(String original, String target) {
+        String source = CategoryNames.requireSourceName(original);
+        String destination = CategoryNames.normalize(target);
+        if (CategoryNames.same(source, destination)) {
+            throw new IllegalArgumentException("请选择另一个已有类别");
+        }
+        SQLiteDatabase database = getWritableDatabase();
+        database.beginTransaction();
+        try {
+            requireCategory(database, source);
+            String canonical = requireCategory(database, destination);
+            int affected = moveEntries(database, source, canonical);
+            database.delete(CATEGORY_TABLE, "name = ?", new String[]{source});
+            database.setTransactionSuccessful();
+            return affected;
+        } finally {
+            database.endTransaction();
+        }
+    }
+
+    private static String requireCategory(SQLiteDatabase database, String name) {
+        try (Cursor cursor = database.query(CATEGORY_TABLE, new String[]{"name"},
+                "name = ?", new String[]{name}, null, null, null)) {
+            if (!cursor.moveToFirst()) {
+                throw new IllegalArgumentException("类别已不存在，请重新选择");
+            }
+            return cursor.getString(0);
+        }
+    }
+
+    private static int moveEntries(SQLiteDatabase database, String source, String target) {
+        ContentValues values = new ContentValues();
+        values.put("category", target);
+        return database.update(TABLE, values, MOVE_CATEGORY_SELECTION, new String[]{source});
     }
 
     public List<LedgerEntry> list() {

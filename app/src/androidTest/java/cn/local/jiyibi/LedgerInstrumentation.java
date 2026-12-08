@@ -94,6 +94,7 @@ public final class LedgerInstrumentation extends Instrumentation {
             }
             getTargetContext().deleteDatabase("instrumentation-ledger.db");
             verifyClearConfirmed();
+            CategoryDatabaseInstrumentation.verify(getTargetContext());
             SourceSelectionViewInstrumentation.verify(this);
             verifyOfflineOcr();
             result.putString("stream", "PASS: Excel round-trip, JSON backup, draft confirmation, idempotent restore and offline Chinese OCR\n");

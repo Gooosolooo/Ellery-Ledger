@@ -24,7 +24,6 @@ import java.time.LocalDate;
 import java.time.YearMonth;
 import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.List;
 import java.util.function.BiConsumer;
 import java.util.function.Consumer;
@@ -49,7 +48,7 @@ final class LedgerBrowserView extends LinearLayout {
     private LedgerFilter filter;
     private boolean updatingControls;
 
-    LedgerBrowserView(Context context, List<LedgerEntry> entries, LedgerFilter initialFilter,
+    LedgerBrowserView(Context context, List<LedgerEntry> entries, List<String> availableCategories, LedgerFilter initialFilter,
             BiConsumer<LedgerEntry, LinearLayout> cardRenderer, Consumer<LedgerFilter> onFilterChanged) {
         super(context);
         this.entries = new ArrayList<>();
@@ -59,6 +58,7 @@ final class LedgerBrowserView extends LinearLayout {
             }
         }
         this.filter = initialFilter;
+        categories.addAll(availableCategories);
         this.cardRenderer = cardRenderer;
         this.onFilterChanged = onFilterChanged;
         setOrientation(VERTICAL);
@@ -163,19 +163,10 @@ final class LedgerBrowserView extends LinearLayout {
     }
 
     private List<String> categoryLabels() {
-        categories.addAll(Arrays.asList(LedgerEntry.CATEGORIES));
-        for (LedgerEntry entry : entries) {
-            if (!categories.contains(entry.getCategory())) {
-                categories.add(entry.getCategory());
-            }
-        }
-        if (filter.getCategory() != null && !categories.contains(filter.getCategory())) {
-            categories.add(filter.getCategory());
-        }
         List<String> labels = new ArrayList<>();
         labels.add("全部类别");
         for (String category : categories) {
-            labels.add(category.isEmpty() ? "未分类" : category);
+            labels.add(category);
         }
         return labels;
     }

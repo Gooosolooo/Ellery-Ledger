@@ -8,7 +8,6 @@ import java.util.UUID;
 public final class LedgerEntry {
     public static final String DRAFT = "draft";
     public static final String CONFIRMED = "confirmed";
-    public static final String[] CATEGORIES = {"", "餐饮", "享受", "交通", "提升", "日用", "社交", "穿搭", "咪用", "大额"};
 
     private String id = UUID.randomUUID().toString();
     private String date = "";
