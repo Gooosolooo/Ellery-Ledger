@@ -11,13 +11,10 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.view.Window;
 import android.view.WindowManager;
-import android.widget.AdapterView;
-import android.widget.ArrayAdapter;
 import android.widget.Button;
 import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.NumberPicker;
-import android.widget.Spinner;
 import android.widget.TextView;
 
 import java.time.LocalDate;
@@ -94,12 +91,11 @@ final class LedgerBrowserView extends LinearLayout {
                 ViewGroup.LayoutParams.WRAP_CONTENT);
         resetParams.setMarginStart(dp(8));
 
-        Spinner category = new Spinner(context);
+        CategorySelector category = new CategorySelector(context);
         List<String> labels = categoryLabels();
-        category.setAdapter(new ArrayAdapter<>(context, android.R.layout.simple_spinner_dropdown_item, labels));
+        category.setLabels(labels);
         category.setContentDescription("按类别筛选账目");
         category.setMinimumHeight(dp(48));
-        category.setBackground(BlueUi.round(context, BlueUi.PALE_BLUE, 12));
         category.setSelection(categoryIndex(filter.getCategory()));
         categoryRow.addView(category, new LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         categoryRow.addView(reset, resetParams);
@@ -139,17 +135,11 @@ final class LedgerBrowserView extends LinearLayout {
             @Override
             public void afterTextChanged(Editable text) { }
         });
-        category.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {
-            @Override
-            public void onItemSelected(AdapterView<?> parent, View view, int position, long id) {
-                String selected = position == 0 ? null : categories.get(position - 1);
-                if (!updatingControls && !java.util.Objects.equals(selected, filter.getCategory())) {
-                    update(filter.withCategory(selected));
-                }
+        category.setOnSelectionChanged(position -> {
+            String selected = position == 0 ? null : categories.get(position - 1);
+            if (!updatingControls && !java.util.Objects.equals(selected, filter.getCategory())) {
+                update(filter.withCategory(selected));
             }
-
-            @Override
-            public void onNothingSelected(AdapterView<?> parent) { }
         });
         reset.setOnClickListener(view -> {
             updatingControls = true;

@@ -118,6 +118,13 @@ Start with the in-app image picker or image share flow to test OCR without enabl
 - Added the official requestAddTileService entry in app settings and accurate already-added / not-added feedback.
 - This correction has not been installed or verified on the user's Android 16 phone. Previous OCR tests do not establish Quick Settings behavior. No APK is generated for this source-only change.
 
+## Category dropdown tags (source-only)
+
+- Entry editing and ledger filtering share a category selector. Its popup reuses the settings category flow: tags sit side by side and wrap, show names without counts, outline the current choice and close on selection. Placeholder and all-category options use the neutral palette; the collapsed control shows the selected tag.
+- Category index mappings remain in place. The popup scrolls for many categories and dismisses on outside taps or view detachment. Category management keeps its counts.
+- Java source compilation, Android test source compilation, Android Lint and 384 core checks passed. No APK was generated or installed.
+- Device checks pending: tag wrapping, long category names, popup scrolling, selection and dismissal, filtering and TalkBack announcements.
+
 ## Home tab swipe navigation (source-only)
 
 - Added four persistent ViewPager pages in overview, all entries, drafts and settings order. Tab clicks and swipes share the selected state; page ends do not wrap.

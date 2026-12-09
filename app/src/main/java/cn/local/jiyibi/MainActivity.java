@@ -26,12 +26,10 @@ import android.text.InputType;
 import android.view.View;
 import android.view.WindowInsets;
 import android.view.inputmethod.InputMethodManager;
-import android.widget.ArrayAdapter;
 import android.widget.Button;
 import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
-import android.widget.Spinner;
 import android.widget.TextView;
 import android.widget.Toast;
 import androidx.viewpager.widget.PagerAdapter;
@@ -84,7 +82,7 @@ public final class MainActivity extends Activity {
     private EditText productField;
     private EditText amountField;
     private EditText noteField;
-    private Spinner categoryField;
+    private CategorySelector categoryField;
     private final List<String> categoryOptions = new ArrayList<>();
     private final List<Button> homeTabButtons = new ArrayList<>();
     private ViewPager homePager;
@@ -676,7 +674,7 @@ public final class MainActivity extends Activity {
         amountField = field("实付金额（人民币支出）", entry.getAmount(), false);
         amountField.setInputType(InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_FLAG_DECIMAL);
         text("类别", 16);
-        categoryField = new Spinner(this);
+        categoryField = new CategorySelector(this);
         fillCategoryField(entry.getCategory());
         fileExecutor.execute(() -> {
             try (LedgerDatabase reader = new LedgerDatabase(getApplicationContext())) {
@@ -697,7 +695,6 @@ public final class MainActivity extends Activity {
             }
         });
         categoryField.setMinimumHeight(dp(48));
-        categoryField.setBackground(BlueUi.round(this, BlueUi.PALE_BLUE, 12));
         body.addView(categoryField, BlueUi.below(this, 6));
         noteField = field("备注／评价（选填，例如口味、体验、是否回购）", entry.getNote(), true);
         body = page;
@@ -737,7 +734,7 @@ public final class MainActivity extends Activity {
         }
         List<String> display = new ArrayList<>(categoryOptions);
         display.set(0, "请选择类别");
-        categoryField.setAdapter(new ArrayAdapter<>(this, android.R.layout.simple_spinner_dropdown_item, display));
+        categoryField.setLabels(display);
         categoryField.setSelection(categoryOptions.indexOf(selected));
     }
 

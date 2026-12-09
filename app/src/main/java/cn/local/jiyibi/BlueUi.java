@@ -78,6 +78,10 @@ final class BlueUi {
         return tag(context, label, palette.backgroundColor, palette.textColor);
     }
 
+    static TextView neutralTag(Context context, String label) {
+        return tag(context, label, CategoryPalette.NEUTRAL.backgroundColor, CategoryPalette.NEUTRAL.textColor);
+    }
+
     /** 类别管理复用账目标签配色，保留原生按钮语义和至少 48dp 点击区域。 */
     static Button categoryButton(Context context, String category, String label, Runnable action) {
         Button button = button(context, label, false, action);
