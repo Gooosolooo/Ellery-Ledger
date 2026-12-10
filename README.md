@@ -1,8 +1,8 @@
 # Ellery Ledger · 本地识别版
 
-当前测试版：0.2.0。界面参考 Focus Buddy 的圆角卡片和顶部标签布局，使用蓝色风格；“设置”中提供 Excel 导入导出和完整备份。
+当前源码界面使用 Kotlin、Jetpack Compose 和 Material 3。页面顺序为总览、全部账目、待核对、设置，分别保留紫、蓝、绿、灰配色；支持顶部标签及左右滑动切页。
 
-为三星 S24 Ultra / One UI 8.5 设计的 Android 初版。代码采用 Java、清晰职责拆分、常量命名、参数化数据库操作、资源关闭和 BigDecimal 金额处理等规范。
+为三星 S24 Ultra / One UI 8.5 设计的 Android 初版。业务层保留 Java、SQLite 和本地 OCR；界面层使用 Kotlin Compose。数据库结构和备份格式保持兼容。
 
 ## 记账规则
 
@@ -111,3 +111,15 @@ Android 测试覆盖 Excel 导出导入、JSON 完整备份、草稿确认和重
 - [Android 手动无障碍截屏 API](https://developer.android.com/reference/android/accessibilityservice/AccessibilityService)
 - [快捷设置 TileService](https://developer.android.com/reference/android/service/quicksettings/TileService)
 - [AGP 9.4 构建兼容性](https://developer.android.com/build/releases/agp-9-4-0-release-notes)
+
+
+## Compose 界面与预览
+
+- `LedgerTheme.kt` 集中管理页面配色、分类标签、文字层级和圆角。
+- `LedgerComponents.kt` 提供卡片、标签、按钮、选择器弹窗等共享组件。
+- `LedgerScreens.kt` 与 `LedgerDialogs.kt` 实现主页、编辑、筛选及类别管理。
+- `LedgerUiHost.kt` 持有界面状态；Activity 继续调度原有数据库、OCR 和文件接口。输入字段保留光标与选区；配置变化时通过 Bundle 恢复小型编辑状态。
+- `SourceSelectionView` 是唯一保留的自定义界面 View，通过 AndroidView 嵌入，保留原文拖选并插入光标后的行为。
+- 在 Android Studio 打开 `LedgerPreviews.kt` 可预览四个主页、编辑表单、空数据、大字体窄屏、错误提示和操作弹窗。
+- Compose 编译器 2.2.10 与当前 AGP 内置 Kotlin 对齐；Compose BOM 2025.05.01 统一组件依赖。界面更新没有升级 AGP、SDK、数据库或应用标识。
+- 构建时避免 Android Studio 与其他终端同时操作同一项目输出。若安装包缺少入口类，应先完成单次完整构建再部署，不要卸载或清除账目数据。

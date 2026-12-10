@@ -1,0 +1,104 @@
+package cn.local.jiyibi
+
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.input.TextFieldValue
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
+import org.junit.Test
+
+/** 验证迁移最易回归的草稿边界和原文选区插入，不读写真实账目。 */
+class ComposeEditorStateTest {
+    @Test fun editsDoNotMutateBusinessEntryBeforeExplicitCopy() {
+        val entry = entry()
+        val editor = EditorState(entry)
+        editor.shop = TextFieldValue("新店铺")
+        editor.category = "提升"
+        assertEquals("测试店", entry.shop)
+        assertEquals("餐饮", entry.category)
+        editor.writeTo(entry)
+        assertEquals("新店铺", entry.shop)
+        assertEquals("提升", entry.category)
+        assertEquals(LedgerEntry.DRAFT, entry.status)
+    }
+
+    @Test fun sourceSelectionUsesGestureStartTargetAndCursor() {
+        val editor = EditorState(entry())
+        editor.shop = TextFieldValue("前后", TextRange(1))
+        editor.target = "shop"
+        editor.beginSelection()
+        editor.target = "product"
+        editor.insertSelection("选文")
+        assertEquals("前选文后", editor.shop.text)
+        assertEquals(TextRange(3), editor.shop.selection)
+        assertEquals("商品", editor.product.text)
+    }
+
+    @Test fun emptySourceSelectionDoesNotInsert() {
+        val editor = EditorState(entry())
+        editor.beginSelection()
+        editor.insertSelection("")
+        assertEquals("测试店", editor.shop.text)
+    }
+
+    @Test fun confirmedEntryIsNotAutoConfirmedOrSavedByUiState() {
+        val entry = entry().apply { status = LedgerEntry.CONFIRMED }
+        val editor = EditorState(entry)
+        assertFalse(editor.draft)
+        editor.note = TextFieldValue("修改后的评价")
+        assertEquals("原评价", entry.note)
+        editor.writeTo(entry)
+        assertEquals("修改后的评价", entry.note)
+        assertEquals(LedgerEntry.CONFIRMED, entry.status)
+    }
+
+    @Test fun multilineProductAndReviewArePreserved() {
+        val entry = entry()
+        val editor = EditorState(entry)
+        editor.product = TextFieldValue("商品A\n商品B")
+        editor.note = TextFieldValue("第一行\n第二行")
+        editor.writeTo(entry)
+        assertEquals("商品A\n商品B", entry.product)
+        assertEquals("第一行\n第二行", entry.note)
+    }
+
+    @Test fun pageOrderAndCategorySemanticColorsStayStable() {
+        assertEquals(listOf("总览", "全部账目", "待核对", "设置"), LedgerPage.entries.map { it.title })
+        assertNotEquals(LedgerColors.category("餐饮"), LedgerColors.category("交通"))
+        assertEquals(LedgerColors.category("自定义"), LedgerColors.category("未分类"))
+    }
+
+    @Test fun amountFormattingPreservesDecimalsAndMissingState() {
+        assertEquals("¥ 12.30", formatAmount("12.3"))
+        assertEquals("金额待补充", formatAmount(""))
+        assertEquals("金额待核对", formatAmount("12.345"))
+    }
+
+    @Test fun hostSummaryAndFiltersExcludeDraftSpending() {
+        val actions = object : LedgerUiHost.Actions {
+            override fun onAction(action: String) = Unit
+            override fun onOpenEntry(entry: LedgerEntry) = Unit
+            override fun onPageChanged(page: Int) = Unit
+            override fun onFilterChanged(filter: LedgerFilter) = Unit
+            override fun onCategoryOperation(operation: String, source: String, target: String) = Unit
+        }
+        val confirmed = entry().apply {
+            id = "confirmed"; date = java.time.LocalDate.now().toString(); status = LedgerEntry.CONFIRMED
+        }
+        val draft = entry().apply { id = "draft"; amount = "999.00" }
+        val host = LedgerUiHost(actions)
+        host.showHome(listOf(confirmed, draft), listOf("餐饮", "交通"))
+        assertEquals("12.30", host.monthlyExpense)
+        assertEquals(listOf("confirmed"), host.filteredResult.entries.map { it.id })
+        assertEquals(listOf("draft"), host.draftEntries.map { it.id })
+        assertEquals(2, host.categoryCounts["餐饮"])
+        host.changeFilter(LedgerFilter("", "交通", ""))
+        assertEquals(0, host.filteredResult.entries.size)
+        assertEquals(java.math.BigDecimal.ZERO, host.filteredResult.expense)
+    }
+
+    private fun entry() = LedgerEntry().apply {
+        date = "2026-12-09"; shop = "测试店"; product = "商品"; amount = "12.30"
+        category = "餐饮"; note = "原评价"
+    }
+}

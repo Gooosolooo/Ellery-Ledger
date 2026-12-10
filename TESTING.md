@@ -131,3 +131,27 @@ Start with the in-app image picker or image share flow to test OCR without enabl
 - Each page retains its vertical scroll position during tab changes; all-entry filter controls retain their input. Overview and settings recognition switches stay synchronized.
 - The entry editor remains outside the pager.
 - Device checks pending: slow drag and snap-back; fast fling; first/last boundaries; vertical scrolling and card taps; horizontal tag scrolling; search selection and keyboard; draft editor isolation; filter retention and recognition switch synchronization.
+
+## Compose UI migration — 2026-12-09
+
+Source validation:
+
+- Main UI migrated to Kotlin / Jetpack Compose / Material 3. Kept the Java database, models, OCR, import/export and backup formats.
+- Kept the confirmed page order (overview, all entries, drafts, settings), purple/blue/green/gray palettes, category colors and swipe navigation.
+- Replaced the editor, category picker/manager and operation dialogs with shared Compose components. Reused only SourceSelectionView through AndroidView for source-text gestures.
+- 384 existing JDK regression checks passed (97 parser, 17 source selection, 47 filtering, 51 sorting, 50 draft, 41 shopping extraction, 26 category rules, 55 rename-state checks).
+- 8 Compose-state JUnit tests passed, covering uncommitted editing, selected-text insertion/cursor preservation, empty selection, multiline content, confirmed/draft separation, page/color mapping, amounts and filtered summaries.
+- Kotlin and Java compilation, unit tests, Android lint and project DEX generation passed. Lint has no errors; remaining warnings concern target API, API-specific manifest metadata, an unused legacy icon and dialog window sizing.
+- Added 9 @Preview sources: four home pages, editor, narrow/large-font empty state, recoverable error, category selection and destructive dialog. Preview sources compiled; actual preview rendering and font-scale appearance have not been inspected.
+
+Device diagnosis and remaining checks:
+
+- Read crash logs from the connected Samsung S24 Ultra. The installed package reported ClassNotFoundException for cn.local.jiyibi.MainActivity.
+- Read-only DEX inspection of that installed APK found LedgerUiHost but no MainActivity definition. A concurrent local build had also failed while deleting Java output. These observations are consistent with a partial/racing build; they do not prove all possible causes.
+- Rebuilt sequentially and verified MainActivity is defined in the new project DEX. No APK was packaged or installed by this validation, and no user ledger records were modified.
+- User should run a single Android Studio build/deploy, then verify startup, all four tabs and swipes, filters/sort order, draft edits, original-text insertion, keyboard handling, category management, and file-picker return paths. Do not uninstall or clear app data to refresh a build.
+
+Local test runner note:
+
+- This Windows session had quotation marks embedded in PATH; these broke Gradle's inherited java.library.path argument when launching the test worker.
+- Tests were run with quotes removed from the current PowerShell process PATH only. No persistent environment setting was changed. If the same worker-launch issue occurs locally, run `$env:Path=$env:Path.Replace('"','')` in that shell before the Gradle test command.
