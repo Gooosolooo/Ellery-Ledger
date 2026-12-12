@@ -188,6 +188,24 @@ internal class EditorState(entry: LedgerEntry) {
         change(gestureTarget, TextFieldValue(text, TextRange(offset + selected.length)))
     }
 
+    fun insertSymbol(symbol: String) {
+        if (symbol.isEmpty()) return
+        val field = value(target)
+        val start = field.selection.min
+        val updated = field.text.replaceRange(start, field.selection.max, symbol)
+        change(target, TextFieldValue(updated, TextRange(start + symbol.length)))
+    }
+
+    fun backspace() {
+        val field = value(target)
+        val end = field.selection.max
+        if (end == 0) return
+        val start = if (field.selection.collapsed) {
+            Character.offsetByCodePoints(field.text, end, -1)
+        } else field.selection.min
+        change(target, TextFieldValue(field.text.removeRange(start, end), TextRange(start)))
+    }
+
     fun closeSource() { sourceOpen = false; keyboardRequested = false }
 
     fun writeTo(entry: LedgerEntry) {

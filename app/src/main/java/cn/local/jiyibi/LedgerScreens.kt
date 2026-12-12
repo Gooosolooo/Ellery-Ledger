@@ -407,7 +407,7 @@ private fun EditorScreen(state: EditorState, categories: List<String>, busy: Boo
         else if (state.keyboardRequested) { requests[state.target]?.requestFocus(); keyboard?.show() }
     }
     BoxWithConstraints(modifier) {
-        val panelHeight = (maxHeight * if (state.keyboardRequested) 0.65f else 0.42f).coerceAtMost(320.dp)
+        val panelHeight = (maxHeight * if (state.keyboardRequested) 0.65f else 0.42f).coerceAtMost(380.dp)
         Column(Modifier.fillMaxSize()) {
             LazyColumn(Modifier.weight(1f), state = rememberLazyListState(), contentPadding = PaddingValues(16.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp)) {
@@ -500,20 +500,26 @@ private fun SourcePanel(state: EditorState, modifier: Modifier = Modifier) {
             }
             val label = when (state.target) { "date" -> "日期"; "shop" -> "店铺／品牌";
                 "product" -> "商品"; "amount" -> "金额"; else -> "评价" }
-            Text("填入：$label · 按住原文拖选，松手插入光标处", style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant)
-            AndroidView(factory = { viewContext ->
-                ScrollView(viewContext).apply {
-                    // 嵌入的原生滚动区按自身边界裁剪，避免覆盖标题和复制按钮。
-                    outlineProvider = ViewOutlineProvider.BOUNDS
-                    clipToOutline = true
-                    addView(SourceSelectionView(viewContext, state.source, object : SourceSelectionView.Listener {
-                        override fun onSelectionStarted() { state.beginSelection() }
-                        override fun onSelectionFinished(selected: String) { state.insertSelection(selected) }
-                    }))
+            Row(Modifier.weight(1f).fillMaxWidth().padding(vertical = 6.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Column(Modifier.weight(1f)) {
+                    Text("填入：$label · 按住原文拖选，松手插入光标处", style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    AndroidView(factory = { viewContext ->
+                        ScrollView(viewContext).apply {
+                            // 嵌入的原生滚动区按自身边界裁剪，避免覆盖标题和复制按钮。
+                            outlineProvider = ViewOutlineProvider.BOUNDS
+                            clipToOutline = true
+                            addView(SourceSelectionView(viewContext, state.source, object : SourceSelectionView.Listener {
+                                override fun onSelectionStarted() { state.beginSelection() }
+                                override fun onSelectionFinished(selected: String) { state.insertSelection(selected) }
+                            }))
+                        }
+                    }, modifier = Modifier.weight(1f).fillMaxWidth().clipToBounds())
                 }
-            }, modifier = Modifier.weight(1f).fillMaxWidth().clipToBounds())
-            Row(Modifier.padding(vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                SourcePanelKeys(state)
+            }
+            Row(Modifier.padding(bottom = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 LedgerButton("复制选中", { copy(state.selectedSource) }, Modifier.weight(1f))
                 LedgerButton("复制全部", { copy(state.source) }, Modifier.weight(1f))
             }

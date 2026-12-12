@@ -97,6 +97,40 @@ class ComposeEditorStateTest {
         assertEquals(java.math.BigDecimal.ZERO, host.filteredResult.expense)
     }
 
+    @Test fun shortcutsFollowCursorWithoutChangingSourceSelection() {
+        val editor = EditorState(entry()).apply {
+            target = "product"
+            sourceOpen = true
+            product = TextFieldValue("甲乙", TextRange(1))
+            selectedSource = "原文"
+        }
+        editor.insertSymbol("（）")
+        assertEquals("甲（）乙", editor.product.text)
+        assertEquals(TextRange(3), editor.product.selection)
+        editor.backspace()
+        editor.backspace()
+        assertEquals("甲乙", editor.product.text)
+        assertEquals(TextRange(1), editor.product.selection)
+        assertEquals("原文", editor.selectedSource)
+        assertEquals(true, editor.sourceOpen)
+        assertFalse(editor.keyboardRequested)
+    }
+
+    @Test fun shortcutsHandleReverseSelectionEmojiAndStartOfField() {
+        val editor = EditorState(entry())
+        editor.shop = TextFieldValue("甲乙丙丁", TextRange(3, 1))
+        editor.insertSymbol("🍵")
+        assertEquals("甲🍵丁", editor.shop.text)
+        editor.backspace()
+        assertEquals("甲丁", editor.shop.text)
+        editor.shop = editor.shop.copy(selection = TextRange(2, 0))
+        editor.backspace()
+        editor.backspace()
+        assertEquals("", editor.shop.text)
+        assertEquals(TextRange.Zero, editor.shop.selection)
+        assertEquals("商品", editor.product.text)
+    }
+
     private fun entry() = LedgerEntry().apply {
         date = "2026-12-09"; shop = "测试店"; product = "商品"; amount = "12.30"
         category = "餐饮"; note = "原评价"
