@@ -69,7 +69,10 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.ExperimentalComposeUiApi
+import androidx.compose.ui.platform.InterceptPlatformTextInput
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import kotlinx.coroutines.awaitCancellation
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -78,6 +81,7 @@ import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import java.math.BigDecimal
@@ -242,26 +246,32 @@ private fun DraftsScreen(entries: List<LedgerEntry>, actions: LedgerUiHost.Actio
 private fun EntriesScreen(host: LedgerUiHost, actions: LedgerUiHost.Actions,
     modifier: Modifier = Modifier) {
     val result = host.filteredResult
+    val order = host.filter.sortOrder
     var categoryPicker by rememberSaveable { mutableStateOf(false) }
     var datePicker by rememberSaveable { mutableStateOf(false) }
     fun change(filter: LedgerFilter) { host.changeFilter(filter) }
     LazyColumn(modifier, state = rememberLazyListState(), contentPadding = PaddingValues(16.dp),
         verticalArrangement = Arrangement.spacedBy(ledgerCardSpacing)) {
         ledgerSection("filters") {
-            LedgerCard {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 SectionTitle("全部账目")
                 OutlinedTextField(host.filter.keyword, { change(host.filter.withKeyword(it)) },
                     Modifier.fillMaxWidth(), label = { Text("搜索店铺、商品或评价") },
                     singleLine = true, shape = RoundedCornerShape(12.dp))
-                SelectorField("日期", host.filter.datePrefix.ifEmpty { "全部日期" }, { datePicker = true }, expanded = datePicker)
-                SelectorField("类别", host.filter.category ?: "全部类别", { categoryPicker = true },
-                    category = host.filter.category, expanded = categoryPicker)
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    val order = host.filter.sortOrder
-                    val dateArrow = if (order.isDateSort) { if (order.isAscending) "↑" else "↓" } else "↕"
-                    val priceArrow = if (!order.isDateSort) { if (order.isAscending) "↑" else "↓" } else "↕"
-                    LedgerButton("日期 $dateArrow", { change(host.filter.toggleDateSort()) }, primary = order.isDateSort)
-                    LedgerButton("金额 $priceArrow", { change(host.filter.togglePriceSort()) }, primary = !order.isDateSort)
+                Row(verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    SelectorField("日期", host.filter.datePrefix.ifEmpty { "全部日期" },
+                        { datePicker = true }, Modifier.weight(1f), expanded = datePicker,
+                        compact = true, tonal = true)
+                    LedgerButton("日期 ${sortIndicator(order.isDateSort, order.isAscending)}",
+                        { change(host.filter.toggleDateSort()) }, primary = order.isDateSort)
+                }
+                Row(verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    val category = host.filter.category
+                    SelectorField("类别", category ?: "全部类别", { categoryPicker = true },
+                        Modifier.weight(1f), category = category.orEmpty(),
+                        expanded = categoryPicker, compact = true)
                     LedgerButton("重置", { change(LedgerFilter("", null, "")) })
                 }
             }
@@ -274,6 +284,14 @@ private fun EntriesScreen(host: LedgerUiHost, actions: LedgerUiHost.Actions,
                 SupportingText("仅已确认账目计入支出，草稿不计入。")
             }
         }
+        ledgerSection("details") {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                SectionTitle("账目明细", Modifier.weight(1f))
+                LedgerButton("价格 ${sortIndicator(!order.isDateSort, order.isAscending)}",
+                    { change(host.filter.togglePriceSort()) }, primary = !order.isDateSort)
+            }
+        }
         if (result.entries.isEmpty()) item("empty") {
             EmptyPanel("没有符合条件的账目", "试试更换日期、类别或关键词。")
         }
@@ -283,26 +301,36 @@ private fun EntriesScreen(host: LedgerUiHost, actions: LedgerUiHost.Actions,
         allowAll = true, onDismiss = { categoryPicker = false }) {
         change(host.filter.withCategory(it)); categoryPicker = false
     }
-    if (datePicker) DateFilterDialog(host.filter.datePrefix, { datePicker = false }) {
+    if (datePicker) LedgerDatePicker(host.filter.datePrefix, filter = true, onDismiss = { datePicker = false }) {
         change(host.filter.withDatePrefix(it)); datePicker = false
     }
+}
+
+private fun sortIndicator(active: Boolean, ascending: Boolean): String = when {
+    !active -> "↕"
+    ascending -> "升序 ↑"
+    else -> "降序 ↓"
 }
 
 /** 选择器始终保留与输入框一致的边框和尾部展开提示。 */
 @Composable
 internal fun SelectorField(label: String, value: String, onClick: () -> Unit,
-    modifier: Modifier = Modifier, category: String? = null, enabled: Boolean = true, expanded: Boolean = false) {
-    Surface(onClick = onClick, enabled = enabled, modifier = modifier.fillMaxWidth().heightIn(min = 64.dp).semantics {
+    modifier: Modifier = Modifier, category: String? = null, enabled: Boolean = true, expanded: Boolean = false,
+    compact: Boolean = false, tonal: Boolean = false) {
+    Surface(onClick = onClick, enabled = enabled, modifier = modifier.fillMaxWidth().heightIn(min = if (compact) 48.dp else 64.dp).semantics {
         role = Role.Button
+        if (compact) contentDescription = "$label：$value"
         stateDescription = if (expanded) "已展开" else "已收起"
     },
-        shape = RoundedCornerShape(12.dp), color = MaterialTheme.colorScheme.surface,
-        border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outline)) {
-        Row(Modifier.padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically,
+        shape = if (tonal) RoundedCornerShape(20.dp) else RoundedCornerShape(12.dp),
+        color = if (tonal) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surface,
+        border = if (tonal) null else androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outline)) {
+        Row(Modifier.padding(horizontal = 16.dp, vertical = if (compact) 6.dp else 10.dp), verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text(label, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                if (category != null && category.isNotEmpty()) LedgerTag(value, LedgerColors.category(category))
+                if (!compact) Text(label, style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+                if (category != null && (compact || category.isNotEmpty())) LedgerTag(value, LedgerColors.category(category))
                 else Text(value, style = MaterialTheme.typography.bodyLarge)
             }
             Icon(Icons.Default.KeyboardArrowDown, contentDescription = null)
@@ -370,8 +398,9 @@ private fun SettingsScreen(host: LedgerUiHost, actions: LedgerUiHost.Actions, mo
 private fun EditorScreen(state: EditorState, categories: List<String>, busy: Boolean,
     onAction: (String) -> Unit, modifier: Modifier = Modifier) {
     var categoryPicker by rememberSaveable(state.id) { mutableStateOf(false) }
+    var datePicker by rememberSaveable(state.id) { mutableStateOf(false) }
     val keyboard = LocalSoftwareKeyboardController.current
-    val requests = remember(state.id) { listOf("date", "shop", "product", "amount", "note")
+    val requests = remember(state.id) { listOf("shop", "product", "amount", "note")
         .associateWith { FocusRequester() } }
     LaunchedEffect(state.sourceOpen, state.keyboardRequested) {
         if (state.sourceOpen && !state.keyboardRequested) keyboard?.hide()
@@ -385,7 +414,9 @@ private fun EditorScreen(state: EditorState, categories: List<String>, busy: Boo
                 item("hint") { SupportingText("核对识别结果，补充商品和你的使用评价。") }
                 item("form") {
                     LedgerCard {
-                        listOf("date" to "日期（YYYY-MM-DD）", "shop" to "店铺／品牌",
+                        SelectorField("日期", state.date.text.ifEmpty { "请选择日期" },
+                            { datePicker = true }, enabled = !busy, expanded = datePicker)
+                        listOf("shop" to "店铺／品牌",
                             "product" to "商品名称（多件可逐行填写）", "amount" to "实付金额（元）").forEach { (key, label) ->
                             EditorField(key, label, state, requests.getValue(key), busy)
                         }
@@ -413,18 +444,29 @@ private fun EditorScreen(state: EditorState, categories: List<String>, busy: Boo
     }
     if (categoryPicker) CategoryPicker("选择类别", categories, state.category, false,
         { categoryPicker = false }) { state.category = it.orEmpty(); categoryPicker = false }
+    if (datePicker) LedgerDatePicker(state.date.text, filter = false, onDismiss = { datePicker = false }) {
+        state.date = TextFieldValue(it)
+        datePicker = false
+    }
 }
 
+@OptIn(ExperimentalComposeUiApi::class)
 @Composable
 private fun EditorField(key: String, label: String, state: EditorState, requester: FocusRequester,
     busy: Boolean, modifier: Modifier = Modifier) {
-    OutlinedTextField(value = state.value(key), onValueChange = { state.change(key, it) },
-        modifier = modifier.fillMaxWidth().focusRequester(requester).onFocusChanged {
-            if (it.isFocused) state.target = key
-        }, enabled = !busy, label = { Text(label) }, shape = RoundedCornerShape(12.dp),
-        readOnly = state.sourceOpen && !state.keyboardRequested,
-        singleLine = key !in listOf("product", "note"), minLines = if (key in listOf("product", "note")) 2 else 1,
-        keyboardOptions = KeyboardOptions(keyboardType = if (key == "amount") KeyboardType.Decimal else KeyboardType.Text))
+    val suppressKeyboard = state.sourceOpen && !state.keyboardRequested
+    // 原文插入时只拦截输入法会话，保留输入框的原生光标和点按定位。
+    InterceptPlatformTextInput(interceptor = { request, nextHandler ->
+        if (suppressKeyboard) awaitCancellation()
+        else nextHandler.startInputMethod(request)
+    }) {
+        OutlinedTextField(value = state.value(key), onValueChange = { state.change(key, it) },
+            modifier = modifier.fillMaxWidth().focusRequester(requester).onFocusChanged {
+                if (it.isFocused) state.target = key
+            }, enabled = !busy, label = { Text(label) }, shape = RoundedCornerShape(12.dp),
+            singleLine = key !in listOf("product", "note"), minLines = if (key in listOf("product", "note")) 2 else 1,
+            keyboardOptions = KeyboardOptions(keyboardType = if (key == "amount") KeyboardType.Decimal else KeyboardType.Text))
+    }
 }
 
 @Composable

@@ -3,7 +3,9 @@
 package cn.local.jiyibi
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.FlowRow
@@ -30,8 +32,10 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
@@ -78,11 +82,27 @@ internal fun SupportingText(text: String, modifier: Modifier = Modifier) {
 
 /** 静态信息标签不伪装成可点击控件。 */
 @Composable
-internal fun LedgerTag(label: String, colors: TagColors, modifier: Modifier = Modifier) {
+internal fun LedgerTag(label: String, colors: TagColors, modifier: Modifier = Modifier,
+    border: BorderStroke? = null) {
     Surface(modifier, color = colors.background, contentColor = colors.content,
-        shape = RoundedCornerShape(10.dp)) {
+        shape = RoundedCornerShape(10.dp), border = border) {
         Text(label, Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
             style = MaterialTheme.typography.labelSmall)
+    }
+}
+
+@Composable
+internal fun CategoryTagOption(name: String, selected: Boolean, onClick: () -> Unit,
+    modifier: Modifier = Modifier, label: String = name, enabled: Boolean = true) {
+    val colors = LedgerColors.category(name)
+    val tagColors = if (enabled) colors else TagColors(
+        MaterialTheme.colorScheme.surfaceVariant, MaterialTheme.colorScheme.onSurfaceVariant)
+    Box(
+        modifier
+            .selectable(selected = selected, enabled = enabled, role = Role.Button, onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        LedgerTag(label, tagColors, border = if (selected) BorderStroke(2.dp, tagColors.content) else null)
     }
 }
 

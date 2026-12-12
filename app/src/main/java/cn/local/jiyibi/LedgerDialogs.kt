@@ -7,7 +7,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -19,11 +18,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
-import java.time.LocalDate
-import java.time.YearMonth
-import java.time.DateTimeException
 
 @Composable
 internal fun CategoryPicker(title: String, categories: List<String>, selected: String?, allowAll: Boolean,
@@ -31,57 +26,13 @@ internal fun CategoryPicker(title: String, categories: List<String>, selected: S
     OperationSurface(title, onDismiss, actions = {
         LedgerButton("取消", onDismiss, Modifier.fillMaxWidth())
     }) {
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            if (allowAll) CategoryChip("", selected == null, { onSelected(null) }, label = "全部类别")
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            if (allowAll) CategoryTagOption("", selected == null, { onSelected(null) }, label = "全部类别")
             categories.distinct().forEach { category ->
-                CategoryChip(category, CategoryNames.same(category, selected), { onSelected(category) })
+                CategoryTagOption(category, CategoryNames.same(category, selected), { onSelected(category) })
             }
         }
         if (categories.isEmpty()) SupportingText("暂无可选类别，请先在设置中新增类别。")
-    }
-}
-
-@Composable
-internal fun DateFilterDialog(initial: String, onDismiss: () -> Unit, onSelected: (String) -> Unit) {
-    val now = LocalDate.now()
-    var mode by rememberSaveable { mutableStateOf(if (initial.length == 10) "按日" else if (initial.isEmpty()) "全部" else "按月") }
-    var year by rememberSaveable { mutableStateOf(initial.take(4).ifEmpty { now.year.toString() }) }
-    var month by rememberSaveable { mutableStateOf(initial.drop(5).take(2).ifEmpty { now.monthValue.toString() }) }
-    var day by rememberSaveable { mutableStateOf(initial.drop(8).take(2).ifEmpty { now.dayOfMonth.toString() }) }
-    var error by rememberSaveable { mutableStateOf<String?>(null) }
-    OperationSurface("筛选日期", onDismiss, actions = {
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            LedgerButton("取消", onDismiss, Modifier.weight(1f))
-            LedgerButton("确定", {
-                try {
-                    val value = when (mode) {
-                        "按月" -> YearMonth.of(year.toInt(), month.toInt()).toString()
-                        "按日" -> LocalDate.of(year.toInt(), month.toInt(), day.toInt()).toString()
-                        else -> ""
-                    }
-                    onSelected(value)
-                } catch (_: IllegalArgumentException) { error = "请输入有效的年份、月份和日期" }
-                catch (_: DateTimeException) { error = "请输入存在的日期" }
-            }, Modifier.weight(1f), primary = true)
-        }
-    }) {
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            listOf("全部", "按月", "按日").forEach { label ->
-                CategoryChip("", mode == label, { mode = label; error = null }, label = label)
-            }
-        }
-        if (mode != "全部") {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedTextField(year, { year = it; error = null }, Modifier.weight(1.5f),
-                    label = { Text("年") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
-                OutlinedTextField(month, { month = it; error = null }, Modifier.weight(1f),
-                    label = { Text("月") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
-                if (mode == "按日") OutlinedTextField(day, { day = it; error = null }, Modifier.weight(1f),
-                    label = { Text("日") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
-            }
-            SupportingText(if (mode == "按月") "例如：2026 年 12 月" else "例如：2026 年 12 月 9 日")
-        }
-        error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
     }
 }
 
@@ -136,9 +87,9 @@ internal fun CategoryManagerDialog(host: LedgerUiHost, actions: LedgerUiHost.Act
         when (stage) {
             "catalog" -> {
                 SupportingText("笔数包含已确认账目和草稿。点击类别可改名或迁移。")
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     host.categories.forEach { category ->
-                        CategoryChip(category, false, {
+                        CategoryTagOption(category, false, {
                             source = category; name = category; stage = "edit"; host.categoryError = null
                         }, label = "$category · ${counts[category] ?: 0} 笔",
                             enabled = category != CategoryNames.UNCLASSIFIED && !host.categoryBusy)
@@ -155,9 +106,9 @@ internal fun CategoryManagerDialog(host: LedgerUiHost, actions: LedgerUiHost.Act
             "delete" -> SupportingText("关联 ${counts[source] ?: 0} 笔账目。直接删除将保留账目并转为“未分类”；也可以迁移到其他已有类别。")
             "migrate" -> {
                 SupportingText("选择一个已有类别。关联账目会迁移到该类别，随后删除原类别。")
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     host.categories.filterNot { CategoryNames.same(it, source) }.forEach { category ->
-                        CategoryChip(category, destination == category, { destination = category }, enabled = !host.categoryBusy)
+                        CategoryTagOption(category, destination == category, { destination = category }, enabled = !host.categoryBusy)
                     }
                 }
             }
