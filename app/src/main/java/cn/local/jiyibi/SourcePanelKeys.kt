@@ -33,6 +33,31 @@ private val defaultSymbols = listOf("+", "△", "/")
 private const val REPEAT_INTERVAL_MS = 100L
 
 @Composable
+internal fun SourceSpaceKey(onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true) {
+    Button(
+        onClick = onClick,
+        modifier = modifier.heightIn(min = 48.dp).semantics { contentDescription = "空格" },
+        enabled = enabled,
+        shape = RoundedCornerShape(20.dp),
+        colors = ButtonDefaults.filledTonalButtonColors(),
+        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 0.dp)
+    ) {
+        val color = LocalContentColor.current
+        Canvas(Modifier.size(48.dp, 48.dp).padding(bottom = 16.dp, top = 24.dp)) {
+            val stroke = 2.dp.toPx()
+            val bottom = size.height - stroke / 2
+            val path = Path().apply {
+                moveTo(stroke / 2, 0f)
+                lineTo(stroke / 2, bottom)
+                lineTo(size.width - stroke / 2, bottom)
+                lineTo(size.width - stroke / 2, 0f)
+            }
+            drawPath(path, color, style = Stroke(width = stroke))
+        }
+    }
+}
+
+@Composable
 internal fun SourcePanelKeys(state: EditorState) {
     val context = LocalContext.current
     val preferences = remember(context) {

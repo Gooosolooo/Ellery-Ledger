@@ -521,7 +521,7 @@ private fun SourcePanel(state: EditorState, modifier: Modifier = Modifier) {
             }
             Row(Modifier.padding(bottom = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 LedgerButton("复制选中", { copy(state.selectedSource) }, Modifier.weight(1f))
-                LedgerButton("复制全部", { copy(state.source) }, Modifier.weight(1f))
+                SourceSpaceKey({ state.insertSymbol(" ") }, Modifier.weight(1f), enabled = state.target != "amount")
             }
         }
     }
