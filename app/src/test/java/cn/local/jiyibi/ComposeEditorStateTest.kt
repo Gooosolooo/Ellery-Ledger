@@ -131,6 +131,43 @@ class ComposeEditorStateTest {
         assertEquals("商品", editor.product.text)
     }
 
+    @Test fun amountSourceFiltersTextButKeepsOriginalForCopy() {
+        val editor = EditorState(entry().apply { amount = "" })
+        editor.target = "amount"
+        editor.beginSelection()
+        editor.insertSelection("实付 ¥38.50 元")
+        assertEquals("实付 ¥38.50 元", editor.selectedSource)
+        assertEquals(TextFieldValue("38.50", TextRange(5)), editor.amount)
+        editor.beginSelection()
+        editor.insertSelection("元 ABC")
+        assertEquals(TextFieldValue("38.50", TextRange(5)), editor.amount)
+    }
+
+    @Test fun amountKeepsExistingPointAndMovesCursorOnlyByInsertedDigits() {
+        val editor = EditorState(entry())
+        editor.target = "amount"
+        editor.change("amount", editor.amount.copy(selection = TextRange(1)))
+        editor.beginSelection()
+        editor.insertSelection("¥ 4.5元")
+        assertEquals(TextFieldValue("1452.30", TextRange(3)), editor.amount)
+        editor.insertSymbol(".")
+        editor.insertSymbol("元")
+        assertEquals(TextFieldValue("1452.30", TextRange(3)), editor.amount)
+    }
+
+    @Test fun amountPasteReplacementAndDeletionFollowDecimalRules() {
+        val editor = EditorState(entry())
+        editor.change("amount", editor.amount.copy(selection = TextRange(5, 0)))
+        editor.change("amount", TextFieldValue("A1.2.3元", TextRange(7)))
+        assertEquals(TextFieldValue("12.3", TextRange(4)), editor.amount)
+        editor.change("amount", TextFieldValue("12.3.", TextRange(5)))
+        assertEquals(TextFieldValue("12.3", TextRange(4)), editor.amount)
+        editor.change("amount", TextFieldValue(""))
+        assertEquals("", editor.amount.text)
+        editor.change("amount", TextFieldValue("0.1234", TextRange(6)))
+        assertEquals("0.1234", editor.amount.text)
+    }
+
     private fun entry() = LedgerEntry().apply {
         date = "2026-12-09"; shop = "测试店"; product = "商品"; amount = "12.30"
         category = "餐饮"; note = "原评价"

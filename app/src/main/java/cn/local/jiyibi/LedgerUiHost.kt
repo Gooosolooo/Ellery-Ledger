@@ -138,6 +138,25 @@ internal class LedgerUiHost(private val actions: Actions) {
     fun restoreEditor(state: Bundle) { editor?.restore(state) }
 }
 
+/** 保留未被替换的小数点。一次插入多个点时沿用原生输入框的规则，取最后一个。 */
+private fun filterAmountEdit(previous: TextFieldValue, proposed: TextFieldValue): TextFieldValue {
+    val text = proposed.text
+    if (text == previous.text) return proposed
+    val oldPoint = previous.text.indexOf('.')
+    val lastPoint = text.lastIndexOf('.')
+    val point = if (oldPoint >= 0 && oldPoint < previous.selection.min &&
+        text.regionMatches(0, previous.text, 0, oldPoint + 1)
+    ) oldPoint else lastPoint
+    fun keep(index: Int) = text[index] in '0'..'9' || index == point
+    if (text.indices.all(::keep)) return proposed
+
+    val filtered = text.filterIndexed { index, _ -> keep(index) }
+    fun offset(position: Int) = (0 until position).count(::keep)
+    fun remap(range: TextRange) = TextRange(offset(range.start), offset(range.end))
+    return TextFieldValue(filtered, remap(proposed.selection),
+        proposed.composition?.let(::remap)?.takeUnless { it.collapsed })
+}
+
 /** 字段持有完整 TextFieldValue，保留光标、选区和输入法组合文本。 */
 internal class EditorState(entry: LedgerEntry) {
     val id: String = entry.id
@@ -169,7 +188,7 @@ internal class EditorState(entry: LedgerEntry) {
             "date" -> date = value
             "shop" -> shop = value
             "product" -> product = value
-            "amount" -> amount = value
+            "amount" -> amount = filterAmountEdit(amount, value)
             else -> note = value
         }
     }
@@ -185,7 +204,13 @@ internal class EditorState(entry: LedgerEntry) {
         val previous = value(gestureTarget)
         val offset = gestureOffset.coerceIn(0, previous.text.length)
         val text = previous.text.substring(0, offset) + selected + previous.text.substring(offset)
-        change(gestureTarget, TextFieldValue(text, TextRange(offset + selected.length)))
+        val proposed = TextFieldValue(text, TextRange(offset + selected.length))
+        if (gestureTarget == "amount") {
+            // 原文按手势开始时的光标插入，不替换选区。
+            amount = filterAmountEdit(previous.copy(selection = TextRange(offset)), proposed)
+        } else {
+            change(gestureTarget, proposed)
+        }
     }
 
     fun insertSymbol(symbol: String) {
