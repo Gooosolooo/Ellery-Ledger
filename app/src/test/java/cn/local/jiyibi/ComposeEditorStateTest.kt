@@ -97,6 +97,24 @@ class ComposeEditorStateTest {
         assertEquals(java.math.BigDecimal.ZERO, host.filteredResult.expense)
     }
 
+    @Test fun spaceAndEnterInsertAtCursorWithoutOpeningKeyboard() {
+        val editor = EditorState(entry()).apply {
+            target = "product"
+            sourceOpen = true
+            product = TextFieldValue("甲乙", TextRange(1))
+        }
+        editor.insertSymbol(" ")
+        editor.insertSymbol("\n")
+        assertEquals("甲 \n乙", editor.product.text)
+        assertEquals(TextRange(3), editor.product.selection)
+        editor.target = "note"
+        editor.note = TextFieldValue("好用", TextRange(1))
+        editor.insertSymbol("\n")
+        assertEquals("好\n用", editor.note.text)
+        assertEquals(TextRange(2), editor.note.selection)
+        assertFalse(editor.keyboardRequested)
+    }
+
     @Test fun shortcutsFollowCursorWithoutChangingSourceSelection() {
         val editor = EditorState(entry()).apply {
             target = "product"

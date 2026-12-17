@@ -5,10 +5,8 @@ package cn.local.jiyibi
 
 import android.content.ClipData
 import android.content.ClipboardManager
-import android.content.Context
 import android.view.ViewOutlineProvider
 import android.widget.ScrollView
-import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
@@ -474,11 +472,6 @@ private fun SourcePanel(state: EditorState, modifier: Modifier = Modifier) {
     val context = LocalContext.current
     val threshold = with(LocalDensity.current) { 56.dp.toPx() }
     val keyboard = LocalSoftwareKeyboardController.current
-    fun copy(value: String) {
-        if (value.isEmpty()) Toast.makeText(context, "请先拖选原文", Toast.LENGTH_SHORT).show()
-        else (context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager)
-            .setPrimaryClip(ClipData.newPlainText("识别原文", value))
-    }
     Surface(modifier, color = MaterialTheme.colorScheme.surface, shape = RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp),
         tonalElevation = 2.dp, shadowElevation = 4.dp) {
         Column(Modifier.padding(horizontal = 16.dp)) {
@@ -492,6 +485,14 @@ private fun SourcePanel(state: EditorState, modifier: Modifier = Modifier) {
             }
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Text("本地识别原文", Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
+                if (state.selectedSource.isNotEmpty()) {
+                    IconButton(onClick = {
+                        context.getSystemService(ClipboardManager::class.java)
+                            ?.setPrimaryClip(ClipData.newPlainText("识别原文", state.selectedSource))
+                    }) {
+                        Icon(painterResource(R.drawable.ic_copy_selection), contentDescription = "复制选中")
+                    }
+                }
                 IconToggleButton(checked = state.keyboardRequested, onCheckedChange = { state.keyboardRequested = it }) {
                     Icon(painterResource(R.drawable.ic_keyboard),
                         contentDescription = if (state.keyboardRequested) "隐藏键盘" else "显示键盘")
@@ -507,7 +508,7 @@ private fun SourcePanel(state: EditorState, modifier: Modifier = Modifier) {
                         color = MaterialTheme.colorScheme.onSurfaceVariant)
                     AndroidView(factory = { viewContext ->
                         ScrollView(viewContext).apply {
-                            // 嵌入的原生滚动区按自身边界裁剪，避免覆盖标题和复制按钮。
+                            // 嵌入的原生滚动区按自身边界裁剪，避免覆盖标题和编辑按钮。
                             outlineProvider = ViewOutlineProvider.BOUNDS
                             clipToOutline = true
                             addView(SourceSelectionView(viewContext, state.source, object : SourceSelectionView.Listener {
@@ -519,10 +520,7 @@ private fun SourcePanel(state: EditorState, modifier: Modifier = Modifier) {
                 }
                 SourcePanelKeys(state)
             }
-            Row(Modifier.padding(bottom = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                LedgerButton("复制选中", { copy(state.selectedSource) }, Modifier.weight(1f))
-                SourceSpaceKey({ state.insertSymbol(" ") }, Modifier.weight(1f), enabled = state.target != "amount")
-            }
+            SourceEditingKeys(state.target, state::insertSymbol)
         }
     }
 }

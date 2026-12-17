@@ -33,28 +33,51 @@ private val defaultSymbols = listOf("+", "△", "/")
 private const val REPEAT_INTERVAL_MS = 100L
 
 @Composable
-internal fun SourceSpaceKey(onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true) {
+internal fun SourceEditingKeys(target: String, insert: (String) -> Unit) {
+    Row(Modifier.padding(bottom = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        SourceEditingKey("空格", Modifier.weight(1f), target != "amount", { insert(" ") }) {
+            val color = LocalContentColor.current
+            Canvas(Modifier.size(48.dp).padding(bottom = 16.dp, top = 24.dp)) {
+                val stroke = 2.dp.toPx()
+                val bottom = size.height - stroke / 2
+                val path = Path().apply {
+                    moveTo(stroke / 2, 0f)
+                    lineTo(stroke / 2, bottom)
+                    lineTo(size.width - stroke / 2, bottom)
+                    lineTo(size.width - stroke / 2, 0f)
+                }
+                drawPath(path, color, style = Stroke(width = stroke))
+            }
+        }
+        SourceEditingKey("回车", Modifier.weight(1f), target == "product" || target == "note", { insert("\n") }) {
+            val color = LocalContentColor.current
+            Canvas(Modifier.size(32.dp, 24.dp)) {
+                val path = Path().apply {
+                    moveTo(30.dp.toPx(), 4.dp.toPx())
+                    lineTo(30.dp.toPx(), 15.dp.toPx())
+                    lineTo(2.dp.toPx(), 15.dp.toPx())
+                    moveTo(8.dp.toPx(), 9.dp.toPx())
+                    lineTo(2.dp.toPx(), 15.dp.toPx())
+                    lineTo(8.dp.toPx(), 21.dp.toPx())
+                }
+                drawPath(path, color, style = Stroke(2.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
+            }
+        }
+    }
+}
+
+@Composable
+private fun SourceEditingKey(
+    label: String, modifier: Modifier, enabled: Boolean, onClick: () -> Unit, icon: @Composable () -> Unit
+) {
     Button(
         onClick = onClick,
-        modifier = modifier.heightIn(min = 48.dp).semantics { contentDescription = "空格" },
+        modifier = modifier.heightIn(min = 48.dp).semantics { contentDescription = label },
         enabled = enabled,
         shape = RoundedCornerShape(20.dp),
         colors = ButtonDefaults.filledTonalButtonColors(),
         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 0.dp)
-    ) {
-        val color = LocalContentColor.current
-        Canvas(Modifier.size(48.dp, 48.dp).padding(bottom = 16.dp, top = 24.dp)) {
-            val stroke = 2.dp.toPx()
-            val bottom = size.height - stroke / 2
-            val path = Path().apply {
-                moveTo(stroke / 2, 0f)
-                lineTo(stroke / 2, bottom)
-                lineTo(size.width - stroke / 2, bottom)
-                lineTo(size.width - stroke / 2, 0f)
-            }
-            drawPath(path, color, style = Stroke(width = stroke))
-        }
-    }
+    ) { icon() }
 }
 
 @Composable
